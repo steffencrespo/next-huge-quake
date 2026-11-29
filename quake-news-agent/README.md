@@ -184,3 +184,62 @@ All tests run offline:
 - USGS responses come from real API responses saved in `src/workflows/quake_news/__fixtures__/`. There is one single-event response, one search result, one empty search, and a variant with optional fields removed.
 - HTTP is mocked through `@outputai/core/http`.
 - The workflow test mocks the steps and the evaluator. It checks that a passing LLM review cannot rescue a failed fact check, and that exactly one retry happens.
+- `src/e2e/mock_e2e.spec.ts` and `src/hooks/mock_llm.spec.ts` cover the mock E2E guards, the scripted model's routing, and the fixtures against the real fact check. They also run the real prompt files through Output's `generateText` into the mock provider.
+
+## Mock end-to-end run (no paid calls)
+
+`npm run e2e:mock` runs `quake_video` end to end on a real Temporal worker. It makes no Anthropic, ElevenLabs or YouTube request.
+
+```bash
+sh scripts/session.sh start      # Docker services and the Output API; no worker may be running
+npm run e2e:mock                 # all scenarios, about 5 minutes (one render)
+npm run e2e:mock -- mocke2epass  # only the listed scenarios
+```
+
+### How it stays free and isolated
+
+`QUAKE_MOCK_E2E=1` turns mock mode on. It is off unless the value is exactly `1`. The runner starts its own worker with the flag set, and the worker refuses to start if any guard below is missing:
+
+| Guard | Effect |
+|---|---|
+| Separate catalog, `mock_e2e` | Runs go to their own Temporal task queue, so a normal worker (catalog `main`) never takes them. A `mock*` catalog without the flag also refuses to start, so a paid worker cannot serve the mock queue. |
+| Mock LLM hook (`src/hooks/mock_llm.ts`, `package.json` → `outputai.hookFiles`) | `registerProvider('anthropic', …)` replaces the provider with the AI SDK's official `MockLanguageModelV4`, at a reported cost of $0. The other built-in providers throw. API keys are removed from the worker process, and `ANTHROPIC_BASE_URL` points at a closed local port. LLM steps refuse to run if the flag is set but the hook is not installed. |
+| Scripted, stateless answers (`src/e2e/mock_model.ts`) | A request's content picks its reply, so Temporal retries get the same answer. Anything unscripted throws. |
+| Local USGS fixtures | `USGS_QUERY_URL` must be on 127.0.0.1. Every scenario uses the real USGS response for us6000m0xl (Noto 2024) under a synthetic ID, `mocke2e*`. |
+| Isolated output root, `QUAKE_VIDEO_OUT_DIR` | Packages, audio and videos go to a new temporary directory, or to `QUAKE_MOCK_E2E_DIR`, which must be new or empty. Containment is checked on real paths, with symlinks resolved and dangling links refused: at worker start for the root, and before every write in `build_spec` and `render_video`. A symlink planted inside the isolated root therefore cannot redirect a write into `video/out`. |
+| No ElevenLabs | Narration is reuse-only in mock mode. For the scenario that renders, the runner seeds a cache with synthetic audio: a deterministic WAV generated in `src/e2e/synthetic_audio.ts`, encoded by Remotion's bundled ffmpeg, with captions that match the scripted narration word for word, and silences where the captions put pauses. |
+| Shared staging lock (`src/shared/staging_lock.ts`) | `prepare_terrain` and `render_video` rewrite the shared `video/public/terrain` and `video/public/audio`. They hold `video/cache/staging.lock` while they run, so a mock worker and a production worker take turns instead of overlapping. A lock left by a dead process is removed; a busy lock is waited for, up to 15 minutes. |
+| No terrain download | Terrain runs `--offline`. |
+| Protection check | Before and after the run, the runner compares `video/publish/*.json` (including `state.json`), every file under `video/out`, and the content of `video/public/audio`. Any difference fails the run. |
+
+### Scenarios (`src/e2e/fixtures.ts`)
+
+| Event | Path | Expected |
+|---|---|---|
+| `mocke2epass` | Draft passes; cached narration reused; terrain offline; Remotion render | `ready_for_approval`, with every output inside the isolated directory |
+| `mocke2erevise` | Fact check rejects attempt 1 (wrong magnitude); the revision passes; no cached narration | `failed` at `narration`: stops before ElevenLabs |
+| `mocke2ereject` | Both drafts contradict USGS | `rejected`; no video stage |
+| `mocke2ereview` | Fact check passes; the editor review rejects both drafts | `rejected` |
+| `mocke2emalformed` | The model returns invalid JSON | Structured output fails 3 times (activity retries); workflow `failed` |
+| `mocke2eunknown` | The fixture server answers 404 | `no_candidate`; no LLM call |
+
+The runner prints one line per scenario. It writes `report.json`, `worker.log` and `llm-calls.jsonl` (every scripted LLM request) to the isolated directory, and keeps that directory for inspection.
+
+### Mock E2E vs live model quality
+
+| Question | Answered by the mock E2E? | How it is answered |
+|---|---|---|
+| Does the Temporal worker discover, schedule and run every workflow and step? | Yes | `npm run e2e:mock` |
+| Do structured output parsing, the fact check, the review and revision loop, rejection, and step retries behave as designed? | Yes, for the scripted drafts | `npm run e2e:mock`, plus unit tests |
+| Do VideoSpec, cached narration, terrain, render and `ready_for_approval` work, and stay isolated from published files? | Yes, with synthetic audio | `npm run e2e:mock` |
+| Is the Anthropic key valid? | **No** | The free `GET /v1/models` check |
+| Does the real model write drafts that pass the fact check and read well? | **No**: the drafts are hand-written fixtures | A supervised paid run on a new event, then human review; offline evals on saved real outputs (`output workflow test --cached`) |
+| Do the prompts still produce good output after a prompt or model change? | **No** | The same live run, compared with earlier real traces in `logs/runs/` |
+| Does ElevenLabs narration sound right, and do its captions line up? | **No**: the audio is a synthetic tone | One supervised ElevenLabs run |
+
+A green mock run means the plumbing works and is safe to run for real. It says nothing about what the model writes.
+
+Prerequisite: the terrain tiles of the mock VideoSpec in `video/cache/terrain`. The run is offline and fails closed (`failed` at `terrain`, "N tiles are not cached") if any tile is missing. The cache is shared with production. To warm it once (free public AWS elevation tiles), run this from `video/`, using the `spec.json` a failed run left in its isolated directory:
+```bash
+npx tsx scripts/prepare-terrain.ts <isolated dir>/out/packages/mocke2epass/spec.json
+```
