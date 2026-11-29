@@ -22,7 +22,11 @@ const factCheck = ( passed: boolean ) => ( {
   shapeIssues: [],
   wordCounts: { article: 120, narration: 60 }
 } );
-const review = ( value: boolean ) => ( { value, confidence: 0.9, reasoning: 'ok', feedback: [], dimensions: [] } );
+/** A draft_review@v2-shaped answer: every criterion assessed with the same verdict. */
+const review = ( value: boolean ) => ( {
+  value, confidence: 0.9, reasoning: 'ok', feedback: [],
+  dimensions: [ 'english', 'tone', 'grounding', 'pager', 'dyfi', 'structure', 'narration' ].map( name => ( { name, value, reasoning: 'ok' } ) )
+} );
 
 describe( 'quake_news workflow', () => {
   beforeEach( () => {

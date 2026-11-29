@@ -27,3 +27,8 @@
 #     url_pattern: "r.jina.ai"
 #     usage_path: "body.data.usage.tokens"
 #     per_million: 0.045
+
+# No project overrides: Output's bundled pricing applies. These empty maps keep the file a valid YAML document;
+# `output workflow cost` fails on a file that is only comments ("expected a document, but the input is empty").
+models: {}
+services: {}

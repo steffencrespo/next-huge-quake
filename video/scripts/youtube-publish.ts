@@ -4,6 +4,8 @@
  *   preview  [id...]            read-only: checks, full metadata, proposed slots, and the writes that would happen
  *   approve  <id>               record that the human reviewed this exact title/description/credits/tags
  *   upload   <id> [--confirm]   PRIVATE upload + playlist assignment (resumes an interrupted upload; never restarts it)
+ *   playlist <id> [--confirm]   playlist step only, for an uploaded video: reconciles a recorded insert instead of repeating it
+ *            [--reinsert]       with --confirm: release an unresolved insert record (>= 10 min old, zero memberships now) and insert once
  *   inspect  <id>               read the uploaded video back and compare it with the manifest
  *   schedule <id> [--confirm]   set publishAt (the only way a video becomes public); separate from upload
  *   update-metadata <id> [--confirm]   correct title/description of an uploaded video in place (text only)
@@ -14,13 +16,15 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { AuthError, READ_SCOPES, WRITE_SCOPES, getAccessToken, loadClient } from '../src/publisher/auth.js';
 import { AUTHORIZED_CHANNEL_ID, PLAYLISTS, composeDescription, contentHash, isApproved, loadManifest, resolveFile, saveManifest, validateManifest, type Manifest } from '../src/publisher/manifest.js';
-import { assertAuthorizedChannel, likelyDuplicates, schedulePreflight, scheduledVideos, uploadPreflight } from '../src/publisher/publish.js';
+import { assertAuthorizedChannel, likelyDuplicates, playlistPreflight, schedulePreflight, scheduledVideos, uploadPreflight } from '../src/publisher/publish.js';
+import { ensurePlaylistMembership, releaseStaleInsert } from '../src/publisher/playlist.js';
 import { EDITORIAL_TZ, formatLocal, localToUtc, proposeSlots, toApiTimestamp } from '../src/publisher/schedule.js';
 import { loadState, saveRecord } from '../src/publisher/state.js';
 import * as yt from '../src/publisher/youtube.js';
 
 const args = process.argv.slice( 3 );
 const confirm = args.includes( '--confirm' );
+const reinsert = args.includes( '--reinsert' );
 const rest = args.filter( a => !a.startsWith( '--' ) );
 
 async function token( write: boolean ): Promise<string> {
@@ -81,7 +85,7 @@ async function preview() {
     const rec = state[ m.id ];
     console.log( '  Writes that would occur:' );
     console.log( `    1. videos.insert (resumable, private, ${ mb( statSync( file ).size ) })  ${ rec ? `[state: ${ rec.status }]` : '' }` );
-    console.log( `    2. playlistItems.insert -> ${ m.playlistId } (after checking it is not already a member)` );
+    console.log( `    2. playlistItems.insert -> ${ m.playlistId } (only if not already a member and no earlier insert is recorded; then read back with backoff)` );
     console.log( `    3. videos.update status.publishAt=${ m.publishAtLocal ? toApiTimestamp( localToUtc( m.publishAtLocal ) ) : '?' } (only on the separate schedule command)` );
     writes += 3;
     if ( likelyDuplicates( m, existing ).length ) console.log( '  Duplicate check: FOUND on channel' ); else console.log( '  Duplicate check: no title match among existing channel videos' );
@@ -141,15 +145,36 @@ async function upload() {
 }
 
 async function addToPlaylist( m: Manifest, videoId: string, at: string ) {
-  let items = await yt.findPlaylistItems( m.playlistId, videoId, at );
-  if ( items.length === 0 ) {
-    const item = await yt.insertPlaylistItem( m.playlistId, videoId, at );
-    if ( item.videoId !== videoId || item.playlistId !== m.playlistId ) throw new Error( 'Playlist item response does not match the request. Verify in YouTube Studio.' );
-    items = await yt.findPlaylistItems( m.playlistId, videoId, at );
+  const { itemId, inserted, readBacks } = await ensurePlaylistMembership( {
+    id: m.id, playlistId: m.playlistId, videoId, rerun: `npm run youtube:publish -- playlist ${ m.id } --confirm`, log: console.log,
+    api: { find: ( p, v ) => yt.findPlaylistItems( p, v, at ), insert: ( p, v ) => yt.insertPlaylistItem( p, v, at ) },
+  } );
+  console.log( `In playlist ${ m.playlistId } (item ${ itemId }), verified by read-back${ inserted ? ` after insert (${ readBacks } read-backs)` : ' (no insert needed)' }.` );
+}
+
+/** Playlist step on its own: finishes or reconciles membership for a video this tool already uploaded. Never uploads. */
+async function playlistCommand() {
+  const m = need( rest[ 0 ] );
+  const rec = loadState()[ m.id ];
+  const { problems, warnings } = playlistPreflight( m, loadState() );
+  bullets( 'Warnings:', warnings );
+  if ( problems.length ) throw new Error( `Preflight failed:\n  - ${ problems.join( '\n  - ' ) }` );
+  const at = await token( confirm );
+  assertAuthorizedChannel( await yt.getMyChannels( at ) );
+  if ( reinsert && !confirm ) throw new Error( '--reinsert needs --confirm.' );
+  if ( reinsert ) {
+    const api = { find: ( p: string, v: string ) => yt.findPlaylistItems( p, v, at ), insert: () => Promise.reject( new Error( 'not used' ) ) };
+    const outcome = await releaseStaleInsert( { id: m.id, playlistId: m.playlistId, videoId: rec.videoId!, api } );
+    console.log( outcome === 'released' ? 'Released the unresolved insert record: zero memberships now. Inserting once.'
+      : outcome === 'present' ? 'The video is already in the playlist: nothing released; reconciling.' : 'No insert is recorded; continuing normally.' );
   }
-  if ( items.length !== 1 ) throw new Error( `Expected exactly one playlist membership, found ${ items.length }.` );
-  if ( loadState()[ m.id ]?.status !== 'scheduled' ) saveRecord( m.id, { status: 'playlisted', playlistItemId: items[ 0 ].id } );
-  console.log( `In playlist ${ m.playlistId } (item ${ items[ 0 ].id }), verified.` );
+  if ( !confirm ) {
+    const items = await yt.findPlaylistItems( m.playlistId, rec.videoId!, at );
+    console.log( `DRY RUN (add --confirm to write): ${ rec.videoId } has ${ items.length } membership(s) in ${ m.playlistId }. ` +
+      ( items.length === 1 ? 'Nothing to do.' : items.length > 1 ? 'More than one: needs a human in YouTube Studio.' : rec.playlistInsert ? 'An insert is already recorded: --confirm would only read back, never insert.' : '--confirm would insert once, then read back.' ) );
+    return;
+  }
+  await addToPlaylist( m, rec.videoId!, at );
 }
 
 async function inspect() {
@@ -259,7 +284,7 @@ async function queue() {
   for ( const v of unsched ) console.log( `  [${ v.privacy }] ${ v.id }  ${ v.title }` );
 }
 
-const commands: Record<string, () => unknown> = { preview, approve, upload, inspect, schedule, queue, 'create-kids-playlist': createKidsPlaylist, 'publish-now': publishNowCommand, 'update-metadata': updateMetadataCommand };
+const commands: Record<string, () => unknown> = { preview, approve, upload, inspect, schedule, queue, playlist: playlistCommand, 'create-kids-playlist': createKidsPlaylist, 'publish-now': publishNowCommand, 'update-metadata': updateMetadataCommand };
 const run = commands[ process.argv[ 2 ] ?? 'preview' ];
 if ( !run ) { console.error( `Usage: youtube-publish <${ Object.keys( commands ).join( '|' ) }> [id] [--confirm]` ); process.exit( 2 ); }
 Promise.resolve().then( run ).catch( error => { console.error( `\nFailed: ${ error instanceof Error ? error.message : 'unknown error' }` ); process.exit( 1 ); } );

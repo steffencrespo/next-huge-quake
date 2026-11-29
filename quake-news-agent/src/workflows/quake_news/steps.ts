@@ -1,5 +1,6 @@
 import { step, z } from '@outputai/core';
-import { generateText, aiSdk } from '@outputai/llm';
+import { generateText, aiSdk } from '@outputai/core/llm';
+import { assertLlmMode } from '../../shared/mock_e2e.js';
 import { queryUsgs } from '../../clients/usgs.js';
 import { describeFacts } from './facts.js';
 import { normalizeUsgsResponse } from './normalize.js';
@@ -58,8 +59,9 @@ export const writeDraft = step( {
   } ),
   outputSchema: newsDraftSchema,
   fn: async ( { facts, feedback } ) => {
+    assertLlmMode();
     const { output } = await generateText( {
-      prompt: 'news_draft@v1',
+      prompt: 'news_draft@v2',
       variables: { ...describeFacts( facts ), feedback },
       output: aiSdk.Output.object( { schema: newsDraftSchema } )
     } );

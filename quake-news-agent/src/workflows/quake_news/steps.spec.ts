@@ -4,10 +4,10 @@ import eventFixture from './__fixtures__/event_us6000m0xl.json';
 import queryFixture from './__fixtures__/query_strongest.json';
 import emptyFixture from './__fixtures__/query_empty.json';
 
-vi.mock( '@outputai/http', () => ( { outputFetch: vi.fn() } ) );
-vi.mock( '@outputai/llm', () => ( { generateText: vi.fn(), aiSdk: { Output: { object: vi.fn() } } } ) );
+vi.mock( '@outputai/core/http', () => ( { outputFetch: vi.fn() } ) );
+vi.mock( '@outputai/core/llm', () => ( { generateText: vi.fn(), aiSdk: { Output: { object: vi.fn() } } } ) );
 
-const { outputFetch } = await import( '@outputai/http' );
+const { outputFetch } = await import( '@outputai/core/http' );
 const { fetchEarthquake } = await import( './steps.js' );
 const fetchMock = vi.mocked( outputFetch );
 

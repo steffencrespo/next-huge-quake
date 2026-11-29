@@ -1,7 +1,7 @@
 import { workflow } from '@outputai/core';
 import { fetchEarthquake, factCheckDraft, writeDraft } from './steps.js';
 import { reviewDraft } from './evaluators.js';
-import { combineValidation, revisionFeedback } from './validation.js';
+import { combineValidation, consolidateReview, revisionFeedback } from './validation.js';
 import { toVideoPackage } from './videoPackage.js';
 import { workflowInputSchema, workflowOutputSchema } from './types.js';
 import type { NewsDraft, Review, ValidationReport, WorkflowOutput } from './types.js';
@@ -28,13 +28,8 @@ export default workflow( {
     for ( let attempt = 1; attempt <= MAX_DRAFT_ATTEMPTS; attempt++ ) {
       draft = await writeDraft( { facts, feedback } );
       const factCheck = await factCheckDraft( { facts, draft } );
-      const evaluation = await reviewDraft( { facts, draft } );
-      const review: Review = {
-        passed: evaluation.value === true,
-        confidence: evaluation.confidence,
-        reasoning: evaluation.reasoning ?? null,
-        feedback: ( evaluation.feedback ?? [] ).map( f => f.suggestion ? `${f.issue} (${f.suggestion})` : f.issue )
-      };
+      // The verdict is derived in code from the judge's per-criterion answers (validation.ts consolidateReview).
+      const review: Review = consolidateReview( await reviewDraft( { facts, draft } ) );
       validation = combineValidation( factCheck, review );
       attempts.push( { attempt, passed: validation.passed, factCheckPassed: factCheck.passed, reviewPassed: review.passed } );
       if ( validation.passed ) {

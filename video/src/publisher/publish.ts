@@ -29,7 +29,7 @@ export function uploadPreflight( m: Manifest, state: State, existing: VideoInfo[
   const warnings: string[] = [];
   if ( !isApproved( m ) ) problems.push( m.approval ? 'Approval is stale: the manifest changed after approval. Review and run approve again.' : 'Not approved. Review the preview, then run approve.' );
   const rec = state[ m.id ];
-  if ( rec && rec.status !== 'uploading' ) problems.push( `Already ${ rec.status } (video ${ rec.videoId }). Not uploading again.` );
+  if ( rec && rec.status !== 'uploading' ) problems.push( `Already ${ rec.status } (video ${ rec.videoId }). Not uploading again.${ rec.status === 'uploaded' ? ` To finish or reconcile its playlist step run: playlist ${ m.id } --confirm` : '' }` );
   if ( rec?.status === 'uploading' ) {
     warnings.push( 'An earlier upload attempt has an unknown outcome: it will be RESUMED from its saved session, not restarted.' );
     if ( rec.contentHash !== contentHash( m ) ) problems.push( 'Metadata changed since the interrupted upload started. Clear its state entry deliberately before re-uploading.' );
@@ -39,6 +39,17 @@ export function uploadPreflight( m: Manifest, state: State, existing: VideoInfo[
     const sizeTwin = Object.entries( state ).find( ( [ id, r ] ) => id !== m.id && r.videoId && r.fileSize === rec?.fileSize );
     if ( sizeTwin ) warnings.push( `State shows ${ sizeTwin[ 0 ] } with the same file size.` );
   }
+  return { problems, warnings };
+}
+
+/** Checks the stand-alone playlist step: an approved, already uploaded video whose manifest still matches the upload. */
+export function playlistPreflight( m: Manifest, state: State ): Preflight {
+  const problems: string[] = [];
+  const warnings: string[] = [];
+  const rec = state[ m.id ];
+  if ( !rec?.videoId || rec.status === 'uploading' ) problems.push( 'Video is not uploaded yet. Use upload.' );
+  if ( !isApproved( m ) || rec?.contentHash !== contentHash( m ) ) problems.push( 'Manifest is not approved or differs from what was uploaded.' );
+  if ( rec?.playlistInsert ) warnings.push( `An earlier playlistItems.insert is recorded (${ rec.playlistInsert.status }): it will be reconciled by read-back, never repeated.` );
   return { problems, warnings };
 }
 

@@ -11,7 +11,7 @@ const criteria = { eventId: null, minMagnitude: null, startTimeUtc: null, endTim
 const passedValidation = {
   passed: true,
   factCheck: { passed: true, contradictions: [], unsupportedClaims: [], missing: [], shapeIssues: [], wordCounts: { article: 120, narration: 60 } },
-  review: { passed: true, confidence: 0.9, reasoning: 'ok', feedback: [] }
+  review: { passed: true, confidence: 0.9, reasoning: 'ok', blocking: [], advisory: [], feedback: [] }
 };
 const output = ( fixture: unknown, overrides: Partial<Extract<WorkflowOutput, { status: 'draft' }>> = {} ): WorkflowOutput => ( {
   status: 'draft',

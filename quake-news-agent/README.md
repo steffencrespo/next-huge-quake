@@ -19,7 +19,13 @@ fetch_earthquake ──► write_news_draft ──► fact_check_draft ──►
 1. **`fetch_earthquake`** queries the [USGS FDSN event service](https://earthquake.usgs.gov/fdsnws/event/1/), either by `eventId` or for the strongest earthquake ≥ `minMagnitude` in the last `days`. It normalizes the response into `QuakeFacts`. Missing optional USGS fields (depth, PAGER alert, tsunami flag, felt reports, review status, last update) become `null`.
 2. **`write_news_draft`** has Claude write a headline, a dek, a 100–150 word article and a 40–80 word narration script. Claude is instructed to use only the USGS facts.
 3. **`fact_check_draft`** checks the draft against the facts with deterministic code (rules below).
-4. **`review_news_draft`** is an LLM-as-judge editorial review. It checks for English, neutral tone, clarity, grounding, and narration that can be spoken.
+4. **`review_news_draft`** is an LLM-as-judge editorial review (`draft_review@v2`). The judge answers each criterion separately:
+   - **Blocking:** `english`, `tone`, `grounding`, `pager`, `dyfi`.
+   - **Advisory:** `structure`, `narration`.
+
+   It lists every problem as a prioritised feedback item. The verdict is then derived in code (`consolidateReview` in `validation.ts`): the review passes only if the judge approved, **every blocking criterion was assessed and is true**, and no feedback item is `high` or `critical`. A missing criterion, or a feedback item with no priority, counts as blocking. Advisory findings are kept as suggestions and never block. A failed review sends its findings and its reasoning to the revision.
+
+   Why: in live Run A (2026-11-29) the v1 judge returned `value: true` with an empty feedback list while its own reasoning described an inaccuracy. `grounding` treats a place name that is not in the USGS location (for example an unstated region or peninsula) as unsupported; rewording the location itself is fine.
 5. If either check fails, the draft is regenerated once with the combined feedback (2 attempts at most).
 
 `validation.passed` is `factCheck.passed && review.passed`. A passing LLM review can never override a deterministic failure.
@@ -37,7 +43,7 @@ The workflow returns one of two shapes:
   "validation": {
     "passed": true,
     "factCheck": { "passed": true, "contradictions": [], "unsupportedClaims": [], "missing": [], "shapeIssues": [], "wordCounts": { ... } },
-    "review": { "passed": true, "confidence": 0.9, "reasoning": "...", "feedback": [] }
+    "review": { "passed": true, "confidence": 0.9, "reasoning": "...", "blocking": [], "advisory": [], "feedback": [] }
   },
   "attempts": [ { "attempt": 1, "passed": true, "factCheckPassed": true, "reviewPassed": true } ]
 }
@@ -97,7 +103,7 @@ With the dev stack running:
 npx output workflow run quake_news by_event_id         # 2024 Noto Peninsula, Japan (us6000m0xl)
 npx output workflow run quake_news latest_significant  # strongest M5.5+ in the last 7 days
 npx output workflow run quake_news no_candidate        # M9.5+ in the last day → no_candidate
-npx output workflow debug <workflow-id>                # trace tree (add --format json for full detail)
+npx output workflow debug <workflow-id>                # Temporal history as one JSON document (pipe to jq); LLM/HTTP detail and cost: npx output workflow cost <workflow-id>
 ```
 
 ### `quake_video` (M2.4d): event to rendered video
@@ -175,12 +181,75 @@ cat state/monitor.json        # what was seen, selected, started and the outcome
 
 Polling pauses while a video renders, because the worker runs one activity at a time. Paid autonomous operation has **not** been enabled: the monitor is a dry run until it is explicitly switched on with `MONITOR_DRY_RUN=false`, ideally after watching dry-run output on real data.
 
-Traces are written to `logs/runs/quake_news/`. The Temporal UI is at http://localhost:8080.
+Traces: `npm run output:worker:host` (and so `session.sh worker`) runs with `OUTPUT_TRACE_LOCAL_ON=true` and `OUTPUT_TRACE_HTTP_VERBOSE=false`. Each run writes `logs/runs/<workflow>/<timestamp>_<id>.json`: prompts, responses, token usage and cost per LLM call, with no HTTP headers or bodies. `logs/` is git-ignored. Cost of a run, computed locally from its trace with Output's bundled prices:
+```bash
+npx output workflow cost <workflowId> logs/runs/quake_video/<trace file>.json --verbose
+```
+`config/costs.yml` must stay a valid YAML document (it ends with `models: {}` and `services: {}`). A comments-only file makes `output workflow cost` fail with "expected a document, but the input is empty". The Temporal UI is at http://localhost:8080.
 
 ## Tests
 
 All tests run offline:
 
 - USGS responses come from real API responses saved in `src/workflows/quake_news/__fixtures__/`. There is one single-event response, one search result, one empty search, and a variant with optional fields removed.
-- HTTP is mocked through `@outputai/http`.
+- HTTP is mocked through `@outputai/core/http`.
 - The workflow test mocks the steps and the evaluator. It checks that a passing LLM review cannot rescue a failed fact check, and that exactly one retry happens.
+- `src/e2e/mock_e2e.spec.ts` and `src/hooks/mock_llm.spec.ts` cover the mock E2E guards, the scripted model's routing, and the fixtures against the real fact check. They also run the real prompt files through Output's `generateText` into the mock provider.
+
+## Mock end-to-end run (no paid calls)
+
+`npm run e2e:mock` runs `quake_video` end to end on a real Temporal worker. It makes no Anthropic, ElevenLabs or YouTube request.
+
+```bash
+sh scripts/session.sh start      # Docker services and the Output API; no worker may be running
+npm run e2e:mock                 # all scenarios, about 5 minutes (one render)
+npm run e2e:mock -- mocke2epass  # only the listed scenarios
+```
+
+### How it stays free and isolated
+
+`QUAKE_MOCK_E2E=1` turns mock mode on. It is off unless the value is exactly `1`. The runner starts its own worker with the flag set, and the worker refuses to start if any guard below is missing:
+
+| Guard | Effect |
+|---|---|
+| Separate catalog, `mock_e2e` | Runs go to their own Temporal task queue, so a normal worker (catalog `main`) never takes them. A `mock*` catalog without the flag also refuses to start, so a paid worker cannot serve the mock queue. |
+| Mock LLM hook (`src/hooks/mock_llm.ts`, `package.json` → `outputai.hookFiles`) | `registerProvider('anthropic', …)` replaces the provider with the AI SDK's official `MockLanguageModelV4`, at a reported cost of $0. The other built-in providers throw. API keys are removed from the worker process, and `ANTHROPIC_BASE_URL` points at a closed local port. LLM steps refuse to run if the flag is set but the hook is not installed. |
+| Scripted, stateless answers (`src/e2e/mock_model.ts`) | A request's content picks its reply, so Temporal retries get the same answer. Anything unscripted throws. |
+| Local USGS fixtures | `USGS_QUERY_URL` must be on 127.0.0.1. Every scenario uses the real USGS response for us6000m0xl (Noto 2024) under a synthetic ID, `mocke2e*`. |
+| Isolated output root, `QUAKE_VIDEO_OUT_DIR` | Packages, audio and videos go to a new temporary directory, or to `QUAKE_MOCK_E2E_DIR`, which must be new or empty. Containment is checked on real paths, with symlinks resolved and dangling links refused: at worker start for the root, and before every write in `build_spec` and `render_video`. A symlink planted inside the isolated root therefore cannot redirect a write into `video/out`. |
+| No ElevenLabs | Narration is reuse-only in mock mode. For the scenario that renders, the runner seeds a cache with synthetic audio: a deterministic WAV generated in `src/e2e/synthetic_audio.ts`, encoded by Remotion's bundled ffmpeg, with captions that match the scripted narration word for word, and silences where the captions put pauses. |
+| Shared staging lock (`src/shared/staging_lock.ts`) | `prepare_terrain` and `render_video` rewrite the shared `video/public/terrain` and `video/public/audio`. They hold `video/cache/staging.lock` while they run, so a mock worker and a production worker take turns instead of overlapping. A lock left by a dead process is removed; a busy lock is waited for, up to 15 minutes. |
+| No terrain download | Terrain runs `--offline`. |
+| Protection check | Before and after the run, the runner compares `video/publish/*.json` (including `state.json`), every file under `video/out`, and the content of `video/public/audio`. Any difference fails the run. |
+
+### Scenarios (`src/e2e/fixtures.ts`)
+
+| Event | Path | Expected |
+|---|---|---|
+| `mocke2epass` | Draft passes; cached narration reused; terrain offline; Remotion render | `ready_for_approval`, with every output inside the isolated directory |
+| `mocke2erevise` | Fact check rejects attempt 1 (wrong magnitude); the revision passes; no cached narration | `failed` at `narration`: stops before ElevenLabs |
+| `mocke2ereject` | Both drafts contradict USGS | `rejected`; no video stage |
+| `mocke2ereview` | Fact check passes; the editor review rejects both drafts | `rejected` |
+| `mocke2emalformed` | The model returns invalid JSON | Structured output fails 3 times (activity retries); workflow `failed` |
+| `mocke2eunknown` | The fixture server answers 404 | `no_candidate`; no LLM call |
+
+The runner prints one line per scenario. It writes `report.json`, `worker.log` and `llm-calls.jsonl` (every scripted LLM request) to the isolated directory, and keeps that directory for inspection.
+
+### Mock E2E vs live model quality
+
+| Question | Answered by the mock E2E? | How it is answered |
+|---|---|---|
+| Does the Temporal worker discover, schedule and run every workflow and step? | Yes | `npm run e2e:mock` |
+| Do structured output parsing, the fact check, the review and revision loop, rejection, and step retries behave as designed? | Yes, for the scripted drafts | `npm run e2e:mock`, plus unit tests |
+| Do VideoSpec, cached narration, terrain, render and `ready_for_approval` work, and stay isolated from published files? | Yes, with synthetic audio | `npm run e2e:mock` |
+| Is the Anthropic key valid? | **No** | The free `GET /v1/models` check |
+| Does the real model write drafts that pass the fact check and read well? | **No**: the drafts are hand-written fixtures | A supervised paid run on a new event, then human review; offline evals on saved real outputs (`output workflow test --cached`) |
+| Do the prompts still produce good output after a prompt or model change? | **No** | The same live run, compared with earlier real traces in `logs/runs/` |
+| Does ElevenLabs narration sound right, and do its captions line up? | **No**: the audio is a synthetic tone | One supervised ElevenLabs run |
+
+A green mock run means the plumbing works and is safe to run for real. It says nothing about what the model writes.
+
+Prerequisite: the terrain tiles of the mock VideoSpec in `video/cache/terrain`. The run is offline and fails closed (`failed` at `terrain`, "N tiles are not cached") if any tile is missing. The cache is shared with production. To warm it once (free public AWS elevation tiles), run this from `video/`, using the `spec.json` a failed run left in its isolated directory:
+```bash
+npx tsx scripts/prepare-terrain.ts <isolated dir>/out/packages/mocke2epass/spec.json
+```

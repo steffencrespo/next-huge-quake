@@ -1,4 +1,4 @@
-import { outputFetch } from '@outputai/http';
+import { outputFetch } from '@outputai/core/http';
 import type { Inspection, Outcome, PollDeps } from './poll.js';
 
 const baseUrl = () => ( process.env.OUTPUT_API_URL ?? 'http://localhost:3001' ).replace( /\/$/, '' );
