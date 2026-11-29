@@ -19,7 +19,7 @@ Base: commits `d2cb9ff` (playlist reconcile), `b85d1ef` (Output.ai 0.18.1), `9b8
 
 ## 1. Credential (you do this; never paste the key into chat or a shell command)
 
-- [ ] In the Claude Console, create an API key (`sk-ant-api03-…`) in a workspace with a low monthly spend limit (for example $5). Revoke the old `sk-ant-usr…` value.
+- [ ] In the Claude Console, create an API key in a workspace with a low monthly spend limit (for example $5), and revoke any key it replaces. Do not judge a key by its prefix: key formats vary (the key validated on 2026-11-29 does not start with `sk-ant-api03-`). Only the authentication check below decides whether a key is valid.
 - [ ] Open `quake-news-agent/.env` in an editor (`open -e quake-news-agent/.env`). Replace the value on the `ANTHROPIC_API_KEY=` line: one line, no quotes.
 - [ ] Free authentication check (no generation; prints only the HTTP status, expect `200`):
   ```bash
@@ -67,16 +67,16 @@ Base: commits `d2cb9ff` (playlist reconcile), `b85d1ef` (Output.ai 0.18.1), `9b8
 
 | Run | Anthropic (Sonnet 4.6, $3 / $15 per MTok) | ElevenLabs | Other |
 |---|---|---|---|
-| A | about $0.02 (2 calls) to $0.05 (with one revision); hard ceiling about $0.33 with every retry | 0 | free USGS, local Temporal |
+| A | about $0.02 (2 calls) to $0.05 (with one revision); worst case estimated at about $0.33 if every retry happens (an estimate, not a cap) | 0 | free USGS, local Temporal |
 | B | the same as A | one request: about 310–380 characters (past narrations measured 313–379), so about 310–380 credits (about half on Flash/Turbo models) | free terrain tiles, local render |
 
-Token figures are measured from 13 real runs in `logs/runs/quake_news/`. A 401 or 4xx from Anthropic costs nothing.
+These are estimates, not guarantees: token figures come from 13 earlier real runs in `logs/runs/quake_news/`, and actual cost depends on the model's output length and on retries. Nothing in the pipeline stops spending at these amounts. To see the actual cost of a run, use `npx output workflow cost <workflowId> <trace file>`. A 401 or 4xx from Anthropic costs nothing.
 
 ## Abort
 
 - Ctrl-C in the worker terminal stops it; the run fails and nothing is published.
 - `npx output workflow stop quake_video-<id>` (or terminate) stops a run.
-- A spend limit on the Console workspace caps any surprise.
+- A spend limit on the Console workspace is the only real cap on spend. The figures under "Estimated cost" are estimates from earlier runs and the configured output limits, not limits the pipeline enforces.
 
 ## Evidence for `journal_update`
 
