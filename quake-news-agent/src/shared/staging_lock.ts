@@ -8,6 +8,14 @@
  *
  * The lock file is video/cache/staging.lock (git-ignored), created atomically (written to a temp file, then hard-linked,
  * which fails if a lock exists). A lock whose process is gone is stale and removed. Only the holder releases it.
+ *
+ * Why one lock per step (not one held from terrain through render) is enough: another worker may prepare terrain
+ * between this event's prepare_terrain and render_video, but prepare-terrain only adds. It copies tiles in and merges
+ * the manifest ("The manifest accumulates"), and never deletes a tile or drops a manifest entry. A tile is fetched once
+ * per z/x/y key into video/cache/terrain and never rewritten, so a re-copy writes identical bytes. render_video
+ * validates the spec's required tiles against the manifest inside its own lock, and no preparation can run while it
+ * reads. Checked on 2026-11-29: preparing another event in between left all 7549 tiles present, with unchanged hashes.
+ * If prepare-terrain ever prunes or replaces tiles, hold one lock across both steps instead.
  */
 import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
