@@ -1,5 +1,5 @@
 import { step, z } from '@outputai/core';
-import { generateText, aiSdk } from '@outputai/llm';
+import { generateText, aiSdk } from '@outputai/core/llm';
 import { queryUsgs } from '../../clients/usgs.js';
 import { describeFacts } from './facts.js';
 import { normalizeUsgsResponse } from './normalize.js';

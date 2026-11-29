@@ -97,7 +97,7 @@ With the dev stack running:
 npx output workflow run quake_news by_event_id         # 2024 Noto Peninsula, Japan (us6000m0xl)
 npx output workflow run quake_news latest_significant  # strongest M5.5+ in the last 7 days
 npx output workflow run quake_news no_candidate        # M9.5+ in the last day → no_candidate
-npx output workflow debug <workflow-id>                # trace tree (add --format json for full detail)
+npx output workflow debug <workflow-id>                # Temporal history as one JSON document (pipe to jq); LLM/HTTP detail and cost: npx output workflow cost <workflow-id>
 ```
 
 ### `quake_video` (M2.4d): event to rendered video
@@ -182,5 +182,5 @@ Traces are written to `logs/runs/quake_news/`. The Temporal UI is at http://loca
 All tests run offline:
 
 - USGS responses come from real API responses saved in `src/workflows/quake_news/__fixtures__/`. There is one single-event response, one search result, one empty search, and a variant with optional fields removed.
-- HTTP is mocked through `@outputai/http`.
+- HTTP is mocked through `@outputai/core/http`.
 - The workflow test mocks the steps and the evaluator. It checks that a passing LLM review cannot rescue a failed fact check, and that exactly one retry happens.

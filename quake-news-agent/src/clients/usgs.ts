@@ -1,4 +1,4 @@
-import { outputFetch } from '@outputai/http';
+import { outputFetch } from '@outputai/core/http';
 import { ValidationError } from '@outputai/core';
 
 /** Overridable with USGS_QUERY_URL, only so tests can point the workflows at a local fake service. */

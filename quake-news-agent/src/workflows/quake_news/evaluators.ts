@@ -1,6 +1,6 @@
 import { evaluator, EvaluationBooleanResult, z } from '@outputai/core';
 import type { EvaluationResultArgs } from '@outputai/core';
-import { generateText, aiSdk } from '@outputai/llm';
+import { generateText, aiSdk } from '@outputai/core/llm';
 import { describeFacts } from './facts.js';
 import { newsDraftSchema, quakeFactsSchema } from './types.js';
 

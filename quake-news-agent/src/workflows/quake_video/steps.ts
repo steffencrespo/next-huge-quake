@@ -55,9 +55,14 @@ export const buildSpec = step( {
   options: { activityOptions: { startToCloseTimeout: '2m', retry: { maximumAttempts: 1 } } }
 } );
 
+/** Opt-in no-spend switch for validation runs: reuse an exact cached narration or stop before ElevenLabs. Off by default. */
+export const NARRATION_REUSE_ONLY_ENV = 'QUAKE_VIDEO_NARRATION_REUSE_ONLY';
+const reuseOnly = () => [ '1', 'true' ].includes( process.env[NARRATION_REUSE_ONLY_ENV]?.trim().toLowerCase() ?? '' );
+
 /**
  * Paid step: one ElevenLabs request. A single attempt, and an artifact check first: if narration.mp3 and soundtrack.json
- * already exist for this exact text, they are reused and nothing is requested or charged.
+ * already exist for this exact text, they are reused and nothing is requested or charged. With
+ * QUAKE_VIDEO_NARRATION_REUSE_ONLY=1 a missing or different artifact fails the step instead of calling ElevenLabs.
  */
 export const generateNarration = step( {
   name: 'generate_narration',
@@ -73,6 +78,9 @@ export const generateNarration = step( {
     const hash = sha256( narration );
     if ( existsSync( mp3 ) && existsSync( soundtrack ) && existsSync( hashFile ) && readFileSync( hashFile, 'utf8' ).trim() === hash ) {
       return { ms: elapsed( started ), detail: 'reused existing narration (no ElevenLabs request)', narration: mp3, soundtrack };
+    }
+    if ( reuseOnly() ) {
+      throw new FatalError( `${NARRATION_REUSE_ONLY_ENV} is set and no cached narration matches this text (sha256 ${hash.slice( 0, 12 )}); stopped before ElevenLabs, nothing was requested or charged.` );
     }
     try {
       await runVideoScript( 'scripts/generate-narration.ts', [ join( packageDir, 'package.json' ), '--generate' ] );

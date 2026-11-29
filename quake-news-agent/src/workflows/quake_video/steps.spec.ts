@@ -50,6 +50,19 @@ describe( 'generate_narration (paid)', () => {
     expect( readFileSync( join( audioDir(), 'narration.sha256' ), 'utf8' ).trim() ).toBe( sha( NARRATION ) );
   } );
 
+  it( 'with the reuse-only switch, stops before ElevenLabs when no cached narration matches', async () => {
+    vi.stubEnv( steps.NARRATION_REUSE_ONLY_ENV, '1' );
+    try {
+      await expect( steps.generateNarration( { eventId: 'us6000u18k', narration: `${NARRATION} changed` } ) ).rejects.toThrow( /stopped before ElevenLabs/ );
+      expect( runVideoScript ).not.toHaveBeenCalled();
+      writeAudio( sha( NARRATION ) );
+      expect( ( await steps.generateNarration( { eventId: 'us6000u18k', narration: NARRATION } ) ).detail ).toMatch( /^reused/ );
+      expect( runVideoScript ).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  } );
+
   it( 'turns a CLI failure into a non-retryable error', async () => {
     vi.mocked( runVideoScript ).mockRejectedValue( new Error( 'ElevenLabs returned HTTP 401' ) );
     await expect( steps.generateNarration( { eventId: 'us6000u18k', narration: NARRATION } ) ).rejects.toThrow( 'HTTP 401' );
