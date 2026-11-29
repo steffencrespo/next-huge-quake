@@ -60,9 +60,14 @@ export const factCheckReportSchema = z.object( {
 } );
 
 export const reviewSchema = z.object( {
-  passed: z.boolean(),
+  passed: z.boolean().describe( 'Derived in code (consolidateReview): the judge approved AND no blocking finding exists' ),
   confidence: z.number(),
   reasoning: z.string().nullable(),
+  /** Blocking findings: failed or missing blocking criteria, and high/critical (or unprioritised) feedback items. */
+  blocking: z.array( z.string() ),
+  /** Non-blocking editorial suggestions: failed advisory criteria and low/medium feedback items. */
+  advisory: z.array( z.string() ),
+  /** What a revision is told: empty when the review passed. */
   feedback: z.array( z.string() )
 } );
 

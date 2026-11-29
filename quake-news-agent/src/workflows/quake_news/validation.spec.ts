@@ -222,7 +222,7 @@ describe( 'checkDraft', () => {
 } );
 
 describe( 'combineValidation', () => {
-  const passingReview = { passed: true, confidence: 0.95, reasoning: 'Looks good', feedback: [] };
+  const passingReview = { passed: true, confidence: 0.95, reasoning: 'Looks good', blocking: [], advisory: [], feedback: [] };
 
   it( 'never lets a passing LLM review override a failed fact check', () => {
     const factCheck = checkDraft( facts, replaceInArticle( 'A magnitude 7.5', 'A magnitude 6.1' ) );

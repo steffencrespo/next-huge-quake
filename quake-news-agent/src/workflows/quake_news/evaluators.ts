@@ -16,7 +16,7 @@ export const reviewDraft = evaluator( {
   fn: async ( { facts, draft } ) => {
     assertLlmMode();
     const { output } = await generateText( {
-      prompt: 'draft_review@v1',
+      prompt: 'draft_review@v2',
       variables: { ...describeFacts( facts ), ...draft },
       output: aiSdk.Output.object( { schema: EvaluationBooleanResult.schema } )
     } );

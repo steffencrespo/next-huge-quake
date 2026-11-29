@@ -43,22 +43,22 @@ describe( 'mock LLM hook', () => {
     expect( getProviderNames() ).toEqual( expect.arrayContaining( [ 'anthropic', 'openai', 'azure', 'amazon-bedrock', 'google-vertex', 'perplexity' ] ) );
   } );
 
-  it( 'the real news_draft@v1 prompt (provider: anthropic) is answered by the script, first draft and revision', async () => {
+  it( 'the real news_draft@v2 prompt (provider: anthropic) is answered by the script, first draft and revision', async () => {
     const first = await generateText( {
-      prompt: 'news_draft@v1', promptDir, variables: { ...describeFacts( facts( 'mocke2erevise' ) ), feedback: [] },
+      prompt: 'news_draft@v2', promptDir, variables: { ...describeFacts( facts( 'mocke2erevise' ) ), feedback: [] },
       output: aiSdk.Output.object( { schema: newsDraftSchema } )
     } );
     expect( first.output ).toEqual( WRONG_MAGNITUDE_DRAFT );
     const revision = await generateText( {
-      prompt: 'news_draft@v1', promptDir, variables: { ...describeFacts( facts( 'mocke2erevise' ) ), feedback: [ 'Factual contradiction: magnitude' ] },
+      prompt: 'news_draft@v2', promptDir, variables: { ...describeFacts( facts( 'mocke2erevise' ) ), feedback: [ 'Factual contradiction: magnitude' ] },
       output: aiSdk.Output.object( { schema: newsDraftSchema } )
     } );
     expect( revision.output ).toEqual( GOOD_DRAFT );
   } );
 
-  it( 'the real draft_review@v1 prompt is answered by the script', async () => {
+  it( 'the real draft_review@v2 prompt is answered by the script', async () => {
     const { output } = await generateText( {
-      prompt: 'draft_review@v1', promptDir, variables: { ...describeFacts( facts( 'mocke2epass' ) ), ...GOOD_DRAFT },
+      prompt: 'draft_review@v2', promptDir, variables: { ...describeFacts( facts( 'mocke2epass' ) ), ...GOOD_DRAFT },
       output: aiSdk.Output.object( { schema: EvaluationBooleanResult.schema } )
     } );
     expect( output ).toMatchObject( { value: true } );
@@ -66,7 +66,7 @@ describe( 'mock LLM hook', () => {
 
   it( 'an unscripted event fails instead of reaching any provider', async () => {
     await expect( generateText( {
-      prompt: 'news_draft@v1', promptDir, variables: { ...describeFacts( normalizeUsgsResponse( usgsFixtureFor( 'us6000m0xl' ) ) as QuakeFacts ), feedback: [] },
+      prompt: 'news_draft@v2', promptDir, variables: { ...describeFacts( normalizeUsgsResponse( usgsFixtureFor( 'us6000m0xl' ) ) as QuakeFacts ), feedback: [] },
       output: aiSdk.Output.object( { schema: newsDraftSchema } )
     } ) ).rejects.toThrow( /no scripted scenario/ );
   } );

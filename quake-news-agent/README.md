@@ -19,7 +19,13 @@ fetch_earthquake ──► write_news_draft ──► fact_check_draft ──►
 1. **`fetch_earthquake`** queries the [USGS FDSN event service](https://earthquake.usgs.gov/fdsnws/event/1/), either by `eventId` or for the strongest earthquake ≥ `minMagnitude` in the last `days`. It normalizes the response into `QuakeFacts`. Missing optional USGS fields (depth, PAGER alert, tsunami flag, felt reports, review status, last update) become `null`.
 2. **`write_news_draft`** has Claude write a headline, a dek, a 100–150 word article and a 40–80 word narration script. Claude is instructed to use only the USGS facts.
 3. **`fact_check_draft`** checks the draft against the facts with deterministic code (rules below).
-4. **`review_news_draft`** is an LLM-as-judge editorial review. It checks for English, neutral tone, clarity, grounding, and narration that can be spoken.
+4. **`review_news_draft`** is an LLM-as-judge editorial review (`draft_review@v2`). The judge answers each criterion separately:
+   - **Blocking:** `english`, `tone`, `grounding`, `pager`, `dyfi`.
+   - **Advisory:** `structure`, `narration`.
+
+   It lists every problem as a prioritised feedback item. The verdict is then derived in code (`consolidateReview` in `validation.ts`): the review passes only if the judge approved, **every blocking criterion was assessed and is true**, and no feedback item is `high` or `critical`. A missing criterion, or a feedback item with no priority, counts as blocking. Advisory findings are kept as suggestions and never block. A failed review sends its findings and its reasoning to the revision.
+
+   Why: in live Run A (2026-11-29) the v1 judge returned `value: true` with an empty feedback list while its own reasoning described an inaccuracy. `grounding` treats a place name that is not in the USGS location (for example an unstated region or peninsula) as unsupported; rewording the location itself is fine.
 5. If either check fails, the draft is regenerated once with the combined feedback (2 attempts at most).
 
 `validation.passed` is `factCheck.passed && review.passed`. A passing LLM review can never override a deterministic failure.
@@ -37,7 +43,7 @@ The workflow returns one of two shapes:
   "validation": {
     "passed": true,
     "factCheck": { "passed": true, "contradictions": [], "unsupportedClaims": [], "missing": [], "shapeIssues": [], "wordCounts": { ... } },
-    "review": { "passed": true, "confidence": 0.9, "reasoning": "...", "feedback": [] }
+    "review": { "passed": true, "confidence": 0.9, "reasoning": "...", "blocking": [], "advisory": [], "feedback": [] }
   },
   "attempts": [ { "attempt": 1, "passed": true, "factCheckPassed": true, "reviewPassed": true } ]
 }
@@ -175,7 +181,11 @@ cat state/monitor.json        # what was seen, selected, started and the outcome
 
 Polling pauses while a video renders, because the worker runs one activity at a time. Paid autonomous operation has **not** been enabled: the monitor is a dry run until it is explicitly switched on with `MONITOR_DRY_RUN=false`, ideally after watching dry-run output on real data.
 
-Traces are written to `logs/runs/quake_news/`. The Temporal UI is at http://localhost:8080.
+Traces: `npm run output:worker:host` (and so `session.sh worker`) runs with `OUTPUT_TRACE_LOCAL_ON=true` and `OUTPUT_TRACE_HTTP_VERBOSE=false`. Each run writes `logs/runs/<workflow>/<timestamp>_<id>.json`: prompts, responses, token usage and cost per LLM call, with no HTTP headers or bodies. `logs/` is git-ignored. Cost of a run, computed locally from its trace with Output's bundled prices:
+```bash
+npx output workflow cost <workflowId> logs/runs/quake_video/<trace file>.json --verbose
+```
+`config/costs.yml` must stay a valid YAML document (it ends with `models: {}` and `services: {}`). A comments-only file makes `output workflow cost` fail with "expected a document, but the input is empty". The Temporal UI is at http://localhost:8080.
 
 ## Tests
 

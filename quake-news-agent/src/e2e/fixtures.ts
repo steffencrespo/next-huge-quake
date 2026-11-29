@@ -130,15 +130,26 @@ export const SCENARIOS: Scenario[] = [
 /** Events the fixture server knows. `mocke2eunknown` is deliberately missing. */
 export const FIXTURE_EVENT_IDS = SCENARIOS.map( s => s.eventId ).filter( e => e !== id( 'unknown' ) );
 
-/** Editor review answers, keyed by draft headline (the review prompt carries the draft, not the event ID). */
-export const REVIEWS: Record<string, { value: boolean; confidence: number; reasoning: string; feedback?: Array<{ issue: string; suggestion?: string }> }> = {
-  [GOOD_DRAFT.headline]: { value: true, confidence: 0.95, reasoning: 'Mock review: grounded, neutral, speakable.' },
-  [WRONG_MAGNITUDE_DRAFT.headline]: { value: true, confidence: 0.9, reasoning: 'Mock review: editorially fine (the fact check decides numbers).' },
-  [WRONG_MAGNITUDE_DRAFT_2.headline]: { value: true, confidence: 0.9, reasoning: 'Mock review: editorially fine (the fact check decides numbers).' },
-  [REVIEW_REJECTED_DRAFT.headline]: {
-    value: false, confidence: 0.85, reasoning: 'Mock review: rejected on purpose.',
-    feedback: [ { issue: 'Mock editorial objection', suggestion: 'Rewrite the headline' } ]
-  }
+type ReviewReply = {
+  value: boolean; confidence: number; reasoning: string;
+  dimensions: Array<{ name: string; value: boolean; confidence: number; reasoning: string }>;
+  feedback?: Array<{ issue: string; suggestion?: string; priority?: 'low' | 'medium' | 'high' | 'critical' }>;
+};
+const CRITERIA = [ 'english', 'tone', 'grounding', 'pager', 'dyfi', 'structure', 'narration' ];
+/** A draft_review@v2 answer: every criterion assessed; `failing` names the criteria judged false. */
+const reviewReply = ( value: boolean, reasoning: string, failing: string[] = [], feedback?: ReviewReply['feedback'] ): ReviewReply => ( {
+  value, confidence: value ? 0.95 : 0.85, reasoning,
+  dimensions: CRITERIA.map( name => ( { name, value: !failing.includes( name ), confidence: 0.9, reasoning: failing.includes( name ) ? 'Mock: fails on purpose.' : 'Mock: ok.' } ) ),
+  ...( feedback ? { feedback } : {} )
+} );
+
+/** Editor review answers (draft_review@v2 shape), keyed by draft headline (the review prompt quotes the draft, not the event ID). */
+export const REVIEWS: Record<string, ReviewReply> = {
+  [GOOD_DRAFT.headline]: reviewReply( true, 'Mock review: grounded, neutral, speakable.' ),
+  [WRONG_MAGNITUDE_DRAFT.headline]: reviewReply( true, 'Mock review: editorially fine (the fact check decides numbers).' ),
+  [WRONG_MAGNITUDE_DRAFT_2.headline]: reviewReply( true, 'Mock review: editorially fine (the fact check decides numbers).' ),
+  [REVIEW_REJECTED_DRAFT.headline]: reviewReply( false, 'Mock review: rejected on purpose (ungrounded claim).', [ 'grounding' ],
+    [ { issue: 'Mock ungrounded statement', suggestion: 'Remove it', priority: 'high' } ] )
 };
 
 /**

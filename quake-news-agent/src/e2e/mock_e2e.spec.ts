@@ -118,7 +118,7 @@ describe( 'fixtures against the real deterministic fact check', () => {
   it( 'the seeded narration hash is the hash the narration step will compute for the package', () => {
     const f = facts();
     const report = checkDraft( f, GOOD_DRAFT );
-    const result = toVideoPackage( { status: 'draft', facts: f, draft: GOOD_DRAFT, attempts: [], validation: { passed: true, factCheck: report, review: { passed: true, confidence: 1, reasoning: null, feedback: [] } } }, { asOfUtc: '2026-11-28T00:00:00.000Z' } );
+    const result = toVideoPackage( { status: 'draft', facts: f, draft: GOOD_DRAFT, attempts: [], validation: { passed: true, factCheck: report, review: { passed: true, confidence: 1, reasoning: null, blocking: [], advisory: [], feedback: [] } } }, { asOfUtc: '2026-11-28T00:00:00.000Z' } );
     expect( result.status ).toBe( 'ready' );
     const sha = ( t: string ) => createHash( 'sha256' ).update( t ).digest( 'hex' );
     expect( result.status === 'ready' && sha( result.package.narration ) ).toBe( sha( GOOD_DRAFT.narration ) );

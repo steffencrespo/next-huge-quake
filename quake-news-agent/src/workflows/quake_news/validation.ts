@@ -434,6 +434,57 @@ export function checkDraft( facts: QuakeFacts, draft: NewsDraft ): FactCheckRepo
 }
 
 /** The deterministic fact check is a hard gate: a passing LLM review can never override it. */
+/**
+ * Criteria the editor (draft_review@v2) must judge one by one, as `dimensions` of its EvaluationBooleanResult.
+ * Blocking ones are factual, grounding or publishability problems. Advisory ones are editorial suggestions that never
+ * block by themselves.
+ */
+export const BLOCKING_REVIEW_CRITERIA = [ 'english', 'tone', 'grounding', 'pager', 'dyfi' ] as const;
+export const ADVISORY_REVIEW_CRITERIA = [ 'structure', 'narration' ] as const;
+const BLOCKING_PRIORITIES = new Set( [ 'critical', 'high' ] );
+
+/** The judge's raw answer (EvaluationBooleanResult fields), as returned by the evaluator. */
+export interface ReviewEvaluation {
+  value: unknown;
+  confidence?: number;
+  reasoning?: string | null;
+  feedback?: Array<{ issue: string; suggestion?: string; priority?: string }>;
+  dimensions?: Array<{ name?: string; value?: unknown; reasoning?: string }>;
+}
+
+const describeItem = ( f: { issue: string; suggestion?: string } ) => f.suggestion ? `${f.issue} (${f.suggestion})` : f.issue;
+
+/**
+ * Turns the judge's answer into the review verdict, in code, so a blocking finding can never coexist with a pass.
+ * Run A (2026-11-29) showed the judge returning value=true while its reasoning named an inaccuracy, with empty
+ * feedback: the boolean alone is not trusted. Fails closed: a blocking criterion the judge did not assess, and a
+ * feedback item without a priority, count as blocking.
+ */
+export function consolidateReview( evaluation: ReviewEvaluation ): Review {
+  const dimensions = new Map( ( evaluation.dimensions ?? [] ).map( d => [ ( d.name ?? '' ).trim().toLowerCase(), d ] ) );
+  const blocking: string[] = [];
+  const advisory: string[] = [];
+  for ( const name of BLOCKING_REVIEW_CRITERIA ) {
+    const d = dimensions.get( name );
+    if ( !d ) blocking.push( `Review did not assess "${name}"` );
+    else if ( d.value !== true ) blocking.push( `${name}: ${d.reasoning?.trim() || 'failed'}` );
+  }
+  for ( const name of ADVISORY_REVIEW_CRITERIA ) {
+    const d = dimensions.get( name );
+    if ( d && d.value !== true ) advisory.push( `${name}: ${d.reasoning?.trim() || 'could be improved'}` );
+  }
+  for ( const f of evaluation.feedback ?? [] ) {
+    const priority = f.priority?.toLowerCase();
+    ( !priority || BLOCKING_PRIORITIES.has( priority ) ? blocking : advisory ).push( describeItem( f ) );
+  }
+  const passed = evaluation.value === true && blocking.length === 0;
+  const reasoning = evaluation.reasoning ?? null;
+  // A failed review hands the revision everything it has, its reasoning included: in Run A the only objection
+  // ("northwest" instead of "north-northwest") was in the reasoning and never reached the second attempt.
+  const feedback = passed ? [] : [ ...blocking, ...advisory, ...( reasoning ? [ `Reasoning: ${reasoning}` ] : [] ) ];
+  return { passed, confidence: typeof evaluation.confidence === 'number' ? evaluation.confidence : 0, reasoning, blocking, advisory, feedback };
+}
+
 export function combineValidation( factCheck: FactCheckReport, review: Review ): ValidationReport {
   return {
     passed: factCheck.passed && review.passed,

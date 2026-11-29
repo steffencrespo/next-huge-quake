@@ -15,9 +15,9 @@
  *   7. stops the worker, removes its staged audio, and verifies every snapshot is unchanged.
  * The report and all artifacts stay in the isolated directory.
  */
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -60,6 +60,36 @@ function diff( label: string, before: Record<string, string>, after: Record<stri
   return [ ...keys ].filter( k => !ignore( k ) && before[k] !== after[k] ).map( k => `${label}/${k}: ${before[k] ? after[k] ? 'changed' : 'deleted' : 'created'}` );
 }
 
+// ---- traces -------------------------------------------------------------------------------------------------------------
+
+const TRACES = join( PROJECT, 'logs', 'runs' );
+const traceFiles = () => Object.keys( walk( TRACES ) );
+
+/**
+ * Moves the traces this run wrote out of logs/runs (which keeps real traces only, for cost reports and the journal)
+ * into the isolated directory. Only new files that name a mock workflow are moved.
+ */
+function moveMockTraces( before: string[], into: string ): string[] {
+  const moved: string[] = [];
+  for ( const rel of traceFiles().filter( f => !before.includes( f ) ) ) {
+    const from = join( TRACES, rel );
+    if ( !readFileSync( from, 'utf8' ).includes( `${MOCK_CATALOG}-quake_video-` ) ) continue;
+    const to = join( into, 'traces', rel );
+    mkdirSync( dirname( to ), { recursive: true } );
+    renameSync( from, to );
+    moved.push( to );
+  }
+  return moved;
+}
+
+/** Output's own cost report over a trace file (no network): the line per model and the total. */
+export function costReport( trace: string ): { text: string; calls: number; total: string | null } {
+  const result = spawnSync( join( PROJECT, 'node_modules', '.bin', 'output' ), [ 'workflow', 'cost', 'x', trace ], { cwd: PROJECT, encoding: 'utf8' } );
+  const text = `${result.stdout ?? ''}${result.stderr ?? ''}`.replace( /\x1b\[[0-9;]*m/g, '' );
+  const calls = [ ...text.matchAll( /│\s*(\d+) calls?\s*│/g ) ].map( m => +m[1] ).at( -1 ) ?? 0;
+  return { text, calls, total: /TOTAL ESTIMATED COST[^$]*(\$[\d.]+)/.exec( text )?.[1] ?? null };
+}
+
 // ---- USGS fixture server ----------------------------------------------------------------------------------------------
 
 function startUsgsFixtures( requests: string[] ): Promise<{ server: Server; url: string }> {
@@ -93,7 +123,10 @@ function workerEnv( usgsUrl: string, outDir: string, callLog: string ): NodeJS.P
     USGS_QUERY_URL: usgsUrl,
     QUAKE_VIDEO_OUT_DIR: outDir,
     [CALL_LOG_ENV]: callLog,
-    MONITOR_DRY_RUN: 'true'
+    MONITOR_DRY_RUN: 'true',
+    // Same tracing as the host worker, so the run also proves traces record usage and cost (moved out afterwards).
+    OUTPUT_TRACE_LOCAL_ON: 'true',
+    OUTPUT_TRACE_HTTP_VERBOSE: 'false'
   };
 }
 
@@ -192,6 +225,7 @@ async function main() {
 
   // 2. snapshots
   const before: Snapshot = snapshot();
+  const tracesBefore = traceFiles();
 
   // 3. isolation
   const requested = process.env.QUAKE_MOCK_E2E_DIR;
@@ -244,6 +278,15 @@ async function main() {
 
   const after = snapshot();
   const calls: MockCall[] = readFileSync( callLog, 'utf8' ).split( '\n' ).filter( Boolean ).map( l => JSON.parse( l ) );
+
+  // Tracing: every mock workflow left a trace, Output's cost report reads it, and the scripted calls cost $0.
+  const traces = moveMockTraces( tracesBefore, isolated );
+  const passTrace = traces.find( t => readFileSync( t, 'utf8' ).includes( `${MOCK_CATALOG}-quake_video-mocke2epass-` ) );
+  const cost = passTrace ? costReport( passTrace ) : null;
+  const tracing: string[] = [];
+  if ( !passTrace ) tracing.push( 'no trace was written for the mocke2epass workflow (is OUTPUT_TRACE_LOCAL_ON honoured?)' );
+  else if ( !cost || cost.calls < 2 || cost.total === null || Number( cost.total.slice( 1 ) ) !== 0 ) tracing.push( `cost report over ${passTrace} did not show the scripted calls at $0.00: ${cost?.text.slice( 0, 400 )}` );
+  if ( traceFiles().some( f => !tracesBefore.includes( f ) && readFileSync( join( TRACES, f ), 'utf8' ).includes( `${MOCK_CATALOG}-` ) ) ) tracing.push( 'a mock trace is still in logs/runs' );
   const protections = [
     ...diff( 'video/publish', before.publish, after.publish ),
     ...diff( 'video/out', before.out, after.out ),
@@ -253,11 +296,13 @@ async function main() {
   if ( usgsLeak.length ) protections.push( `unexpected USGS fixture requests: ${usgsLeak.join( '; ' )}` );
   const report = {
     isolated, catalog: MOCK_CATALOG, usgsRequests, llmCalls: calls,
+    tracing: { traces, passTrace, costCalls: cost?.calls ?? null, costTotal: cost?.total ?? null, problems: tracing },
     protections: protections.length ? protections : 'video/publish, video/out and video/public/audio unchanged',
     scenarios: results.map( ( { result, ...r } ) => ( { ...r, workflowId: result.workflowId, workflowStatus: result.status, output: result.output, error: result.error } ) )
   };
   writeFileSync( join( isolated, 'report.json' ), JSON.stringify( report, null, 2 ) );
-  const passed = results.every( r => r.passed ) && results.length === scenarios.length && !protections.length;
+  const passed = results.every( r => r.passed ) && results.length === scenarios.length && !protections.length && !tracing.length;
+  console.log( tracing.length ? `TRACING FAILURES:\n  - ${tracing.join( '\n  - ' )}` : `Tracing: ${traces.length} trace(s) moved to ${join( isolated, 'traces' )}; cost report for mocke2epass: ${cost!.calls} calls, ${cost!.total}.` );
   console.log( protections.length ? `PROTECTION FAILURES:\n  - ${protections.join( '\n  - ' )}` : 'Protections: video/publish, video/out and video/public/audio unchanged; USGS only served fixtures.' );
   console.log( `LLM calls (all scripted, $0): ${calls.length}. Report: ${join( isolated, 'report.json' )}` );
   console.log( passed ? 'MOCK E2E PASSED' : 'MOCK E2E FAILED' );

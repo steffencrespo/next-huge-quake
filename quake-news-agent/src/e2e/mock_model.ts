@@ -5,7 +5,7 @@
  * same reply. Routing:
  *   - the requested JSON schema tells the two prompts apart (news draft: headline/narration; review: value/confidence);
  *   - a draft request is matched to its scenario by the synthetic event ID in the USGS event page URL of the prompt, and
- *     to its attempt by the revision marker that news_draft@v1 prints only when feedback is present;
+ *     to its attempt by the revision marker that news_draft@v1 and @v2 print only when feedback is present;
  *   - a review request is matched by the draft headline it quotes.
  * Anything unrecognised throws: the mock never improvises and never falls back to a real provider.
  */

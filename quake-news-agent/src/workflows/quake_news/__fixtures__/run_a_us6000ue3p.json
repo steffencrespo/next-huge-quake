@@ -1,0 +1,78 @@
+{
+  "source": "Live E2E Run A, 2026-11-29, workflow quake_video-us6000ue3p (child quake_news), prompts news_draft@v1 and draft_review@v1, claude-sonnet-4-6. Extracted from docs/evidence/2026-11-29-live-e2e-run-a/temporal-history.json; review reasoning over 1,024 characters is shortened by output workflow debug.",
+  "facts": {
+    "id": "us6000ue3p",
+    "magnitude": 6.7,
+    "magType": "mww",
+    "place": "62 km NNW of Yelizovo, Russia",
+    "timeUtc": "2026-11-28T13:15:07.475Z",
+    "updatedUtc": "2026-11-29T13:21:54.425Z",
+    "status": "reviewed",
+    "latitude": 53.7048,
+    "longitude": 157.9928,
+    "depthKm": 191,
+    "tsunamiFlag": true,
+    "pagerAlert": "green",
+    "feltReports": null,
+    "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ue3p"
+  },
+  "drafts": [
+    {
+      "headline": "Magnitude 6.7 Earthquake Strikes 62 km NNW of Yelizovo, Russia",
+      "dek": "A deep magnitude 6.7 earthquake struck northwest of Yelizovo, Russia, on Saturday, with USGS models estimating low potential impact.",
+      "article": "A magnitude 6.7 earthquake struck 62 kilometers north-northwest of Yelizovo, Russia, at 13:15 UTC on Saturday, November 28, 2026, according to the U.S. Geological Survey. The quake occurred at a depth of 191 kilometers.\n\nThe USGS assigned the event a green PAGER alert level, which is a model-based estimate indicating little or no potential fatalities and low estimated economic losses. The green level reflects the higher of the two modeled estimates and is not a confirmed outcome.\n\nThe USGS notes tsunami information is linked to the event, though this does not confirm a tsunami occurred or that any warning was issued. No \"Did You Feel It?\" reports — a USGS tool that tallies submitted public observations — had been recorded as of the agency's last update.",
+      "narration": "A magnitude 6.7 earthquake struck 62 kilometers north-northwest of Yelizovo, Russia, on Saturday, November 28, 2026, at 13:15 UTC. The quake occurred at a depth of 191 kilometers. The USGS issued a green PAGER alert, a model estimate suggesting little or no potential fatalities and low economic losses. The USGS has linked tsunami information to the event."
+    },
+    {
+      "headline": "Magnitude 6.7 Earthquake Strikes Deep Beneath Russia's Kamchatka Region",
+      "dek": "A strong, deep earthquake struck 62 km NNW of Yelizovo, Russia on Saturday, according to the USGS.",
+      "article": "A magnitude 6.7 earthquake struck 62 km NNW of Yelizovo, Russia, at 13:15 UTC on Saturday, November 28, 2026, according to the U.S. Geological Survey. The USGS measured the event using the mww method and placed its depth at 191 km.\n\nThe USGS assigned the event a green PAGER alert level, a model-based estimate of potential impact. The green level indicates little or no estimated fatalities — the higher of the two modeled measures, fatalities or economic losses, sets the level.\n\nThe USGS lists tsunami information in connection with the event; this does not confirm that a tsunami occurred or that any warning was issued. No \"Did You Feel It?\" reports had been recorded as of the last USGS update. The USGS reviewed the event data.",
+      "narration": "A magnitude 6.7 earthquake struck 62 kilometers north-northwest of Yelizovo, Russia, on Saturday, November 28th, at 13:15 UTC. The USGS placed the quake at a depth of 191 kilometers. The agency assigned a green PAGER alert level, its model estimate indicating little or no potential fatalities. The USGS also lists tsunami information for the event."
+    }
+  ],
+  "factChecks": [
+    {
+      "passed": false,
+      "contradictions": [],
+      "unsupportedClaims": [
+        "[article] PAGER level reflects estimated fatalities OR economic losses (whichever is higher), not both: \"the usgs assigned the event a green pager alert level, which is a model-based estimate indicating little or no potential fatalities and low estimated economic losses\"",
+        "[narration] PAGER level reflects estimated fatalities OR economic losses (whichever is higher), not both: \"the usgs issued a green pager alert, a model estimate suggesting little or no potential fatalities and low economic losses\""
+      ],
+      "missing": [],
+      "shapeIssues": [],
+      "wordCounts": {
+        "article": 124,
+        "narration": 57
+      }
+    },
+    {
+      "passed": true,
+      "contradictions": [],
+      "unsupportedClaims": [],
+      "missing": [],
+      "shapeIssues": [],
+      "wordCounts": {
+        "article": 125,
+        "narration": 55
+      }
+    }
+  ],
+  "reviews": [
+    {
+      "value": false,
+      "confidence": 0.92,
+      "reasoning": "The draft is largely well-written, neutral, and grounded in the USGS facts. However, it fails on two specific criteria: (1) The dek says \"northwest\" instead of \"north-northwest,\" which is a factual directional error relative to the USGS data. (2) The PAGER description in the article states \"The green level reflects the higher of the two modeled estimates\" — this language is not supported by the USGS facts provided and introduces an invented editorial claim. These two issues prevent a true return value. All other criteria are met: fluent English, neutral tone, clear structure, narration fits the 15–30 second window and stands alone, DYFI is described as reports, and the tsunami flag is correctly caveated.",
+      "feedback": [],
+      "dimensions": [],
+      "reasoningTruncated": false
+    },
+    {
+      "value": true,
+      "confidence": 0.82,
+      "reasoning": "The draft is largely well-executed: fluent English, neutral journalistic tone, accurate use of USGS facts, inverted-pyramid structure, and a narration that reads naturally within the 15–30 second window. However, two issues prevent a fully clean pass. First, the PAGER description in the article contains a subtle inaccuracy: it states \"the higher of the two modeled measures, fatalities or economic losses, sets the level\" — while this is technically how PAGER works, it is not supported by the USGS facts provided and introduces information beyond what was given, risking confusion. More importantly, the article's PAGER sentence says \"little or no estimated fatalities — the higher of the two modeled measures, fatalities or economic losses, sets the level,\" which implies the green level was set by fatalities specifically, which is an editorial inference not grounded in the supplied facts. Second, the narration says \"its model estimate indicating little or no potential fatalities\" — the word ... [354 more characters omitted] ... — is handled correctly.",
+      "feedback": [],
+      "dimensions": [],
+      "reasoningTruncated": true
+    }
+  ]
+}

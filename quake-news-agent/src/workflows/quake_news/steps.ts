@@ -61,7 +61,7 @@ export const writeDraft = step( {
   fn: async ( { facts, feedback } ) => {
     assertLlmMode();
     const { output } = await generateText( {
-      prompt: 'news_draft@v1',
+      prompt: 'news_draft@v2',
       variables: { ...describeFacts( facts ), feedback },
       output: aiSdk.Output.object( { schema: newsDraftSchema } )
     } );
