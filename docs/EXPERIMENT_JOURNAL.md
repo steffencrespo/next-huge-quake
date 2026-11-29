@@ -414,6 +414,71 @@ These were reconstructed afterwards from manifests, state records and article ti
 
 ---
 
+## 2026-11-28 — Breaking news: Los Angeles M5.0 near Manhattan Beach, aftershock angle (Anthropic key failure, package-revision fallback)
+
+**Status:** Published. [youtu.be/itPWSOzLfp4](https://youtu.be/itPWSOzLfp4) is public and processed (27 s) in Latest Earthquakes, published 2026-11-29 00:32:14 UTC. The owner approved both videos and authorized immediate publication. The TikTok cut (`video-tiktok.mp4`, no music) was published manually by the owner on @nexthugequake. Its publication was confirmed by the owner in chat on 2026-11-29; the exact time and URL were not reported. No audience data.
+
+**Hypothesis:** An M5.0 under a major city can carry a Short on its own when the angle is what happened next, namely the ShakeAlert warning and dozens of aftershocks, even though it is below the usual magnitude bar. The package revision path can also stand in when the `quake_video` workflow cannot write the draft.
+
+**Scope of the authorization [reported]:** one event (`ci41581136`), selected editorially at M5.0, with the global discovery threshold left unchanged. The owner authorized one full production run with no approval checkpoints. Requirements were Daniel narration with fast-beats pacing, a YouTube Shorts version with music, and a TikTok version without music but with identical video, narration and timing. The owner also asked for metadata and credits. Uploading, publishing, committing and pushing were excluded. Speed came first, with no pipeline redesign.
+
+**Implementation / evidence [repo]:**
+- *Event:* USGS `ci41581136`, M5.01 Mw (reviewed), 12.8 km deep, 5 km SW of Manhattan Beach (33.857°N 118.460°W, in Santa Monica Bay). Origin was 2026-11-28 17:30:29 UTC (09:30 PST) and the USGS update read was 23:40 UTC. Its aliases are `ew1795887030`, `us6000ue4x` and `attp83au`.
+  - PAGER: green. USGS key points say there is a "low likelihood" of damage.
+  - DYFI: 26,916 reports.
+  - ShakeAlert: activated. The alert message was issued 17:30:34.5 UTC (about 4.8 s after origin) and "distributed over the WEA system" (shake-alert product `summary.json`).
+  - Tsunami: USGS sets `tsunami=1`, but NTWC statement #1 (WEAK53) says "NO tsunami danger". The flag only means that tsunami information is linked.
+  - Aftershocks: 81 events within 10 km after the mainshock as of 00:22 UTC on November 29, using the radius of the USGS event-sequence product; 17 of them are M ≥ 2.5. The largest is `ci41581512`, M4.5 Mw (reviewed), at 19:41:21 UTC.
+  - Impacts: a news search found no damage or injury reports. Damage, injuries, ShakeMap intensity (the ci, cgs and us maps disagree), WEA reach and the aftershock forecast were left out as unverified.
+- *Duplicates:* `session.sh produce` → `discover --check` passed for all four aliases.
+- ***Anthropic API key failure:*** the `quake_video-ci41581136` run (runId `01a2249f-0f5a-77f8-8850-c74aab2868ff`) failed in `quake_news#write_news_draft` with `AI_APICallError: invalid x-api-key`, and the workflow returned `failed`. A free `GET /v1/models` call with the `ANTHROPIC_API_KEY` from `quake-news-agent/.env` (an `sk-ant-…` key, set 2026-10-15) also returned **401**. The encrypted credentials store has no `anthropic.api_key` to fall back to. No paid step ran. **The key is still broken**, and every `quake_video`/`quake_news` run will fail until the owner replaces it.
+- ***Package-revision fallback:*** this is the Japan M6.0 path, without an LLM draft.
+  1. The workflow's own compiled code (`dist/`) built the package from a fresh USGS fetch: `normalizeUsgsResponse` turned it into facts, and `toVideoPackage` produced `out/packages/ci41581136/package.json`. The hand-written draft is kept as `draft.json`.
+  2. The narration and a 128-word article were gated with the M1 `checkDraft` before any paid request.
+     - The first pass flagged the PAGER wording as an outcome instead of a model estimate, and "9:30" as untraceable. Both were fixed.
+     - The flag left is "Magnitude 4.5 contradicts USGS magnitude 5.0". It was **overridden on purpose**, because the checker only knows the mainshock and 4.5 is the verified aftershock `ci41581512`. The script refused to continue if any other finding remained.
+  3. The usual steps then ran: `build-from-package`, `generate-narration --generate`, `prepare-terrain` (572 tiles fetched) and `render-package --pace=fast-beats`.
+- *Narration:* Daniel (`3WqHLnw80rOZqJzW9YRB`, `eleven_multilingual_v2`), one request of 361 characters, 28.9 s raw. That is 12.5 characters per second, under the 30.8 s limit. Fast-beats paced it to 20.7 s.
+- *YouTube Shorts:* `out/videos/ci41581136/video.mp4` is 25.97 s, 1080×1920 at 30 fps, 779 frames, 14.6 MB (SHA-256 `1c3fd21e…d4afad`). Render took 157 s. Music is "Deified" (YouTube Audio Library). The video is 26 s, not 35 s, because fast-beats shortens the template's timing.
+- *TikTok:* `out/videos/ci41581136-tiktok/video-tiktok.mp4` (SHA-256 `b7854413…98d0de`) uses the #75 method. The video stream is copied bit for bit from the Shorts MP4. The paced narration was re-mixed alone at the composition's 1.5 s start with gain 1, through Remotion's bundled ffmpeg, and there is no music.
+- *Metadata:* `out/videos/ci41581136/PUBLICATION.md` (review sheet), `youtube.publish.json` (approval pending, `containsSyntheticMedia: false`) and both `publish-credits.txt` files, plus `ci41581136-tiktok/tiktok-caption.txt` (2,289 characters). Both descriptions carry the full `fullCredits('terrain')` block. The TikTok caption needs it too, because the end card shows only "Terrain: Mapzen".
+- *QA:*
+  - The `quakes-october-live/qa/tiktok.ts` checks were adapted to one narration clip, and all passed:
+    - identical H.264 bitstream and full decode;
+    - durations match (25.984 s);
+    - peak −6.37 dBFS, with no clipping;
+    - the head and tail gaps are silent in TikTok (−120 dB), while Shorts has music there (−30 and −24 dB);
+    - narration offset 0 ms, level within 0.3 dB;
+    - TikTok loudness −19.8 LUFS.
+  - Stills at 0.7, 6.7, 13.3 and 25.3 s show the globe hook, the epicenter in Santa Monica Bay, the depth card (shallow, 12.8 km), synced captions and the sourced end card.
+  - **Not done:** an STT pronunciation check, the Studio synthetic-media flag, and `verify-render.ts` (wrong path argument; not re-run).
+- *Publication (YouTube):*
+  - *Recheck:* USGS was fetched again at 00:29 UTC. It was unchanged: M5.01 reviewed, update 23:40 UTC, PAGER green, 26,916 DYFI reports, 81 aftershocks, the largest still `ci41581512` M4.5.
+  - *Manifest:* `publish/la-m50-manhattan-beach-ci41581136.json` (Latest Earthquakes `PLPsR74lIhWgI`, category 25, `containsSyntheticMedia: false`). The description body excludes the credits, because `composeDescription` appends `publish-credits.txt`. The first draft had embedded the credits, which would have doubled them; the wording is otherwise identical.
+  - *OAuth expired:* the first `preview` failed because the stored authorization had expired (Testing-mode refresh tokens last 7 days). The owner completed `youtube:connect --write` consent at 00:30:01 UTC. After that, `preview` passed except for the expected approval and slot notices, and found no title duplicate.
+  - *Approve, upload:* `approve` gave hash `37687d72…`. `upload --confirm` uploaded `itPWSOzLfp4` privately. `playlistItems.insert` succeeded, but the immediate read-back found 0 memberships (API lag), and the command failed. Read-only `inspect` polling showed exactly 1 membership after about 20 s.
+  - *Resume workaround:* the publisher has no path from `uploaded` to `playlisted`. A one-off script in the scratchpad (no repo code change) re-checked the membership read-only, found 1, and called the publisher's own `saveRecord( 'playlisted', playlistItemId )`.
+  - *Publish:* `publish-now --confirm` made the video public.
+  - *Verification:*
+    - `inspect`: public, processed, PT27S, with title, description, tags, category, language, madeForKids and playlist all matching. `containsSyntheticMedia` cannot be read through the API, the same gap as before.
+    - `videos.list`: processing succeeded; uploadStatus processed; license youtube; embeddable; `licensedContent: false`; no `regionRestriction`; empty `contentRating`.
+    - Anonymous oEmbed returned 200.
+    - Content ID claims are not visible through the Data API, so check them in Studio.
+    - Disclosures in the uploaded description: the AI voice line, "no AI-generated images or footage", the full terrain block, the music credit and the Output.ai block.
+- *Timeline (UTC):* origin 17:30; request received about 00:00 on November 29; key failure about 00:08; both MP4s and metadata ready about 00:25; OAuth renewed 00:30; public 00:32:14. That is about 7 h 02 min from origin, and about 32 min from request to public.
+- *Cost:* one ElevenLabs request of 361 characters, about US$0.03. Anthropic: none, since the call was refused. YouTube: about 1,650 quota units, which is free.
+
+**Decision / learning:** The package revision path can stand in for the whole `quake_news` LLM stage, provided two things hold. The package must still come from the workflow's own normalizer and `toVideoPackage`, and `checkDraft` must gate the narration. Any override must be named and tied to a USGS source. `checkDraft` cannot verify facts about other events, so an aftershock magnitude always shows up as a contradiction. Copying the Shorts stream for TikTok (#75) also works for news Shorts, giving an identical picture without a second render.
+
+**Follow-up (pending):**
+1. **Replace the Anthropic API key** in `quake-news-agent/.env`. The owner will do this after publication. Then confirm `GET /v1/models` returns 200 and that `quake_video` runs end to end.
+2. Allow `checkDraft` to accept verified related-event magnitudes, such as aftershocks.
+3. Give `upload` a resume path when the playlist read-back lags, for example a short retry before failing. Today an `uploaded` record can only move on to publish through a manual `saveRecord`.
+4. Check in Studio for `containsSyntheticMedia` and for any Content ID claim on `itPWSOzLfp4`.
+3. Earlier follow-ups still apply, including a narration-angle option for `quake_video`.
+
+---
+
 ## Open questions and measurements
 
 - What measurable effect, if any, does `fast-beats` have on viewer retention versus natural pacing?

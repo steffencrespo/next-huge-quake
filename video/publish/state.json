@@ -352,5 +352,13 @@
     "videoId": "0fWQ3s-sbbg",
     "playlistItemId": "UExEcXVIdXhaWnlTdy5ENDU4Q0M4RDExNzM1Mjcy",
     "publishAt": "2026-11-19T21:00:00Z"
+  },
+  "la-m50-manhattan-beach-ci41581136": {
+    "status": "published",
+    "contentHash": "37687d72fe2205de2f0f8027bfc544b7b2b8c4948c53b4508fd493d3002dad4e",
+    "fileSize": 14575900,
+    "updatedAt": "2026-11-29T00:32:13.005Z",
+    "videoId": "itPWSOzLfp4",
+    "playlistItemId": "UExQc1I3NGxJaFdnSS41Mzk2QTAxMTkzNDk4MDhF"
   }
 }
