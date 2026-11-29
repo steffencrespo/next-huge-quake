@@ -5,11 +5,22 @@
  *   uploading  a resumable session was opened (uploadUrl saved); outcome not yet known. Resume that session, never start another.
  *   uploaded   videos.insert finished; videoId known. Private.
  *   playlisted the video is verified in its playlist.
+ *              While still "uploaded", `playlistInsert` records a playlistItems.insert that may have reached YouTube
+ *              (requested = response not received, acknowledged = success response). Its presence means: never insert
+ *              again, only read membership back (see playlist.ts). It is cleared once exactly one membership is verified,
+ *              or released by `playlist <id> --reinsert --confirm` (guarded). Do not edit it by hand.
  *   scheduled  publishAt was set.
  *   published  made public immediately (publish-now exception).
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+
+export interface PlaylistInsertRecord {
+  status: 'requested' | 'acknowledged';
+  requestedAt: string;
+  itemId?: string;
+  acknowledgedAt?: string;
+}
 
 export interface UploadRecord {
   status: 'uploading' | 'uploaded' | 'playlisted' | 'scheduled' | 'published';
@@ -18,6 +29,7 @@ export interface UploadRecord {
   uploadUrl?: string;
   videoId?: string;
   playlistItemId?: string;
+  playlistInsert?: PlaylistInsertRecord;
   publishAt?: string;
   updatedAt: string;
 }
