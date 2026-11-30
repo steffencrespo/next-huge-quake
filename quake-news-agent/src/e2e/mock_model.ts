@@ -12,6 +12,10 @@
 import { appendFileSync } from 'node:fs';
 import type { MockLanguageModelV4 } from 'ai/test';
 import { MALFORMED, REVIEWS, SCENARIOS, SCENARIO_PREFIX } from './fixtures.js';
+import { FIXTURE_FILE, GOOD_DRAFT as JOURNAL_GOOD, INVENTED_NUMBER_DRAFT as JOURNAL_FIRST } from '../workflows/journal_update/__fixtures__/drafts.js';
+
+/** journal_entry@v1 prints this only when a previous draft failed verification. */
+export const JOURNAL_REVISION_MARKER = 'A previous draft failed verification.';
 
 type DoGenerate = InstanceType<typeof MockLanguageModelV4>['doGenerate'];
 export type LanguageModelV4CallOptions = Parameters<DoGenerate>[0];
@@ -38,7 +42,7 @@ const schemaKeys = ( options: LanguageModelV4CallOptions ): string[] => {
 
 /** Optional JSONL record of every scripted call (QUAKE_MOCK_E2E_CALL_LOG), the runner's evidence of each LLM request. */
 export const CALL_LOG_ENV = 'QUAKE_MOCK_E2E_CALL_LOG';
-export type MockCall = { kind: 'draft'; eventId: string; attempt: number } | { kind: 'review'; headline: string };
+export type MockCall = { kind: 'draft'; eventId: string; attempt: number } | { kind: 'review'; headline: string } | { kind: 'journal'; attempt: number };
 const record = ( call: MockCall ) => {
   const file = process.env[CALL_LOG_ENV];
   if ( file ) appendFileSync( file, `${JSON.stringify( { ...call, at: new Date().toISOString() } )}\n` );
@@ -65,6 +69,14 @@ export function mockReplyText( options: LanguageModelV4CallOptions ): string {
     if ( !review ) throw new MockLlmError( `Mock LLM: no scripted review for headline ${JSON.stringify( headline ?? null )}.` );
     record( { kind: 'review', headline: headline! } );
     return JSON.stringify( review );
+  }
+
+  // journal_entry@v1, only for the synthetic fixture: attempt 1 has an invented number (blocked), the revision is grounded.
+  if ( keys.includes( 'duplicateOf' ) && keys.includes( 'evidence' ) ) {
+    if ( !text.includes( `<file path="${FIXTURE_FILE}">` ) ) throw new MockLlmError( 'Mock LLM: journal requests are scripted only for the mock journal fixture evidence.' );
+    const attempt = text.includes( JOURNAL_REVISION_MARKER ) ? 2 : 1;
+    record( { kind: 'journal', attempt } );
+    return JSON.stringify( attempt === 1 ? JOURNAL_FIRST : JOURNAL_GOOD );
   }
 
   throw new MockLlmError( `Mock LLM: unrecognised response schema (${keys.join( ', ' ) || 'no properties'}).` );

@@ -196,6 +196,50 @@ All tests run offline:
 - The workflow test mocks the steps and the evaluator. It checks that a passing LLM review cannot rescue a failed fact check, and that exactly one retry happens.
 - `src/e2e/mock_e2e.spec.ts` and `src/hooks/mock_llm.spec.ts` cover the mock E2E guards, the scripted model's routing, and the fixtures against the real fact check. They also run the real prompt files through Output's `generateText` into the mock provider.
 
+## `journal_update`: evidence-based journal entries
+
+Proposes one entry for `docs/EXPERIMENT_JOURNAL.md` from local evidence folders under `docs/evidence/`, and writes it only after a human approves the diff. In Claude Code, the `journal-update` skill (`.claude/skills/journal-update/`) runs the whole flow.
+
+```text
+collect_evidence ─► read_journal ─► draft_entry (1 LLM call) ─► verify_entry ─► write_proposal
+   .md/.txt only     index, IDs,      journal_entry@v1,           deterministic:     quake-news-agent/state/journal/<date>-<id>/
+   redacted          fingerprints     quotes per claim            quotes, numbers    entry.md, journal.diff, proposal.json
+                                                                  (max 2 attempts)   (never the journal itself)
+```
+
+```bash
+npx output workflow start journal_update --input src/workflows/journal_update/scenarios/pipeline_repair_2026_11.json
+npx output workflow result <workflowId>
+npm run journal:apply -- <proposalDir>             # dry run: checks and prints the diff
+npm run journal:apply -- <proposalDir> --confirm   # writes the journal after approval; nothing is committed
+```
+
+Guarantees:
+- **Untrusted evidence:**
+  - Only folders under `docs/evidence/` are read, on real paths, so symlinks cannot escape.
+  - Only `.md` and `.txt` files are read, up to 20 KB each and 40 KB in total. JSON, logs and traces are listed, never read.
+  - Credential-like strings and e-mail addresses are redacted.
+  - The prompt treats evidence as data, and the evidence cannot close the prompt's tags.
+- **No invented facts:**
+  - Every claim carries quotes that must appear verbatim in an evidence file.
+  - Every number, hash, PR number, event ID and URL must appear in this run's evidence or in the human context note, not merely in older entries.
+  - Labels follow the journal: `[repo]`, `[metric]`, `[reported]`, `[editorial]`. Unvalidated items go under "Follow-up (pending, not yet validated)".
+  - Raw HTML, comment markers and credentials are refused.
+- **No duplicates:**
+  - Each entry carries an invisible `<!-- journal_update fingerprint=… -->` marker for its evidence set.
+  - A rerun on the same evidence returns `nothing_new` before any LLM call. A repeated title or a model-reported duplicate is not proposed.
+  - A second `journal:apply` reports "already applied".
+- **Existing content kept:**
+  - The entry is inserted before `## Open questions and measurements` with the usual `---` separator.
+  - `journal:apply` refuses unless the result is exactly one inserted block, the journal is unchanged since the proposal, and the target is the canonical, non-symlinked file.
+  - The untracked root-level `EXPERIMENT_JOURNAL.md` is never touched. Nothing is committed automatically.
+- **Cost:** one or two Sonnet 4.6 calls, estimated at about $0.07 to $0.15 per entry. That is an estimate, not a cap; read the actual cost from the run's trace.
+
+Tests run without a paid call:
+- `journal.spec.ts`, `evidence.spec.ts`: the pure logic and the verifier.
+- `workflow.spec.ts`: the real workflow, steps and prompt with a `MockLanguageModelV4`. It covers the full propose, apply, rerun and re-apply cycle, a revision, a rejection, duplicates, prompt injection and the apply refusals.
+- The `journal_update` scenario of `npm run e2e:mock` runs it on the real Temporal worker against a throwaway repository copy.
+
 ## Mock end-to-end run (no paid calls)
 
 `npm run e2e:mock` runs `quake_video` end to end on a real Temporal worker. It makes no Anthropic, ElevenLabs or YouTube request.
@@ -232,6 +276,7 @@ npm run e2e:mock -- mocke2epass  # only the listed scenarios
 | `mocke2ereview` | Fact check passes; the editor review rejects both drafts | `rejected` |
 | `mocke2emalformed` | The model returns invalid JSON | Structured output fails 3 times (activity retries); workflow `failed` |
 | `mocke2eunknown` | The fixture server answers 404 | `no_candidate`; no LLM call |
+| `journal_update` | On a throwaway repository copy with synthetic evidence: draft 1 has an invented number and is blocked; the revision is proposed, then applied by the runner. A rerun and a second apply do nothing | `proposed` after 2 attempts; exactly one entry; the real journal and the root-level copy unchanged |
 
 The runner prints one line per scenario. It writes `report.json`, `worker.log` and `llm-calls.jsonl` (every scripted LLM request) to the isolated directory, and keeps that directory for inspection.
 

@@ -54,3 +54,5 @@ config/
 ## Project-Specific Instructions
 
 <!-- Add your project-specific instructions below -->
+
+- Journal updates go through the `journal_update` workflow and the `journal-update` skill (see the repository's root `CLAUDE.md`): the workflow only proposes; `npm run journal:apply` writes `docs/EXPERIMENT_JOURNAL.md` only after the owner approves the diff.

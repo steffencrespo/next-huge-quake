@@ -20,7 +20,8 @@ import { checkScenario } from './run.js';
 
 const VIDEO = '/repo/video';
 const good = {
-  QUAKE_MOCK_E2E: '1', OUTPUT_CATALOG_ID: 'mock_e2e', USGS_QUERY_URL: 'http://127.0.0.1:4567/query', QUAKE_VIDEO_OUT_DIR: '/tmp/nhq-mock-e2e-1/out'
+  QUAKE_MOCK_E2E: '1', OUTPUT_CATALOG_ID: 'mock_e2e', USGS_QUERY_URL: 'http://127.0.0.1:4567/query', QUAKE_VIDEO_OUT_DIR: '/tmp/nhq-mock-e2e-1/out',
+  NHQ_REPO_DIR: '/tmp/nhq-mock-e2e-1/repo'
 };
 
 describe( 'mock environment guard (fails closed)', () => {
@@ -43,6 +44,10 @@ describe( 'mock environment guard (fails closed)', () => {
     expect( mockEnvironmentProblems( { ...good, QUAKE_VIDEO_OUT_DIR: join( VIDEO, 'out' ) }, VIDEO ).join() ).toMatch( /overlaps video\/out/ );
     expect( mockEnvironmentProblems( { ...good, QUAKE_VIDEO_OUT_DIR: join( VIDEO, 'out', 'mock' ) }, VIDEO ).join() ).toMatch( /overlaps/ );
     expect( mockEnvironmentProblems( { ...good, QUAKE_VIDEO_OUT_DIR: VIDEO }, VIDEO ).join() ).toMatch( /overlaps/ );
+  } );
+  it( 'refuses a mock run without a throwaway repository copy for journal_update', () => {
+    expect( mockEnvironmentProblems( { ...good, NHQ_REPO_DIR: undefined }, VIDEO ).join() ).toMatch( /NHQ_REPO_DIR/ );
+    expect( mockEnvironmentProblems( { ...good, NHQ_REPO_DIR: '/repo' }, VIDEO ).join() ).toMatch( /real repository/ );
   } );
 } );
 
