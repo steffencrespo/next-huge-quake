@@ -84,6 +84,17 @@ export function mockEnvironmentProblems( env: Env, videoRoot: string ): string[]
       problems.push( `QUAKE_VIDEO_OUT_DIR (${out}) cannot be resolved safely: ${( error as Error ).message}` );
     }
   }
+  // journal_update reads and writes under the repository root: a mock run must use a throwaway copy.
+  const repo = env.NHQ_REPO_DIR;
+  if ( !repo || !isAbsolute( repo ) ) {
+    problems.push( `${MOCK_E2E_ENV}=1 needs NHQ_REPO_DIR as an absolute path to a throwaway repository copy (journal_update writes proposals there).` );
+  } else {
+    try {
+      if ( realPathOf( repo ) === realPathOf( resolve( videoRoot, '..' ) ) ) problems.push( 'NHQ_REPO_DIR points at the real repository; use a throwaway copy.' );
+    } catch ( error ) {
+      problems.push( `NHQ_REPO_DIR (${repo}) cannot be resolved safely: ${( error as Error ).message}` );
+    }
+  }
   return problems;
 }
 

@@ -16,7 +16,7 @@ import { CLOSED_BASE_URL, installMockLlm } from './mock_llm.js';
 const promptDir = fileURLToPath( new URL( '../workflows/quake_news/prompts', import.meta.url ) );
 const facts = ( id: string ) => normalizeUsgsResponse( usgsFixtureFor( id ) ) as QuakeFacts;
 const isolated = () => ( {
-  QUAKE_MOCK_E2E: '1', OUTPUT_CATALOG_ID: 'mock_e2e', USGS_QUERY_URL: 'http://127.0.0.1:1/query', QUAKE_VIDEO_OUT_DIR: '/tmp/nhq-mock-e2e-test/out',
+  QUAKE_MOCK_E2E: '1', OUTPUT_CATALOG_ID: 'mock_e2e', USGS_QUERY_URL: 'http://127.0.0.1:1/query', QUAKE_VIDEO_OUT_DIR: '/tmp/nhq-mock-e2e-test/out', NHQ_REPO_DIR: '/tmp/nhq-mock-e2e-test/repo',
   ANTHROPIC_API_KEY: 'not-a-real-key', OPENAI_API_KEY: 'not-a-real-key', ELEVENLABS_API_KEY: 'not-a-real-key'
 } as NodeJS.ProcessEnv );
 

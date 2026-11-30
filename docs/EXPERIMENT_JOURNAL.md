@@ -479,6 +479,38 @@ These were reconstructed afterwards from manifests, state records and article ti
 
 ---
 
+## 2026-11-29 — Pipeline repair merged (PR #78, 04dffba): Output.ai 0.18.1, playlist reconcile, mock E2E, live Run A
+<!-- journal_update fingerprint=8c94ca68ed05cac214dd3b0bb6ee8e1fe6f63d2637c49ef0d49aaca8c28dc3b7 -->
+
+**Status:** Merged into master as 04dffba (PR #78); live Run A completed; journal_update proposed this entry on its second live run, corrected by a supervised edit; live validation of the v2 prompts and of ElevenLabs is pending.
+
+**Hypothesis:** After migrating to Output.ai 0.18.1 and repairing the playlist reconcile logic, the full pipeline can complete a supervised live run (quake_news through narration gate) on a real event without side effects, and the mock E2E can validate all six scenarios end to end.
+
+**Implementation / evidence:**
+- **[repo]** The Output.ai migration replaced @outputai/output 0.15.0 with @outputai/core 0.18.1 and @outputai/cli 0.18.1 (dev).
+- **[repo]** The playlist reconcile fix (commit d2cb9ff) replaced a single read-back after insert with a reconcile-on-rerun model and a guarded playlist --reinsert --confirm command that releases a stuck intent only when it is at least 10 minutes old and YouTube shows zero memberships; all 39 publisher tests passed.
+- **[repo]** In Run A the v1 judge passed a draft while its own reasoning named an inaccuracy, because both reviews returned empty feedback and no per-criterion dimensions; draft_review@v2 now asks for named per-criterion verdicts (blocking: english, tone, grounding, pager, dyfi; advisory: structure, narration) and consolidateReview() derives the verdict in code.
+- **[repo]** Output 0.18 writes traces only with OUTPUT_TRACE_LOCAL_ON=true, which the host worker script never set; output:worker:host now sets it with HTTP verbose off, and config/costs.yml ends with valid empty maps so output workflow cost works.
+- **[repo]** PR #78 was squash-merged into master as 04dffba, and the merge includes the tracing setting, the costs configuration fix, the v2 review gate and the Output.ai 0.18.1 dependencies.
+
+**Observation:**
+- **[metric]** Live Run A on event us6000ue3p (M6.7 mww, 62 km NNW of Yelizovo, Russia) completed quake_news in 54.6 s with 2 draft attempts and 2 reviews, stopped at narration before any ElevenLabs request as intended, and left all 45 protected files unchanged.
+- **[metric]** The mock E2E passed all six scenarios on the real worker with 17 scripted LLM calls at no cost, and Output's cost report read the mock traces (2 calls, $0.0000 for the render scenario).
+- **[metric]** journal_update's first live run stopped all three draft_entry calls at the 4,096-token output limit, because the inherited 3 Temporal attempts repeated the truncation: $0.38 and no proposal; after the fixes (8,192 tokens, at most 8 learnings, a single draft_entry attempt) the second run proposed on its first call with 21,779 input and 2,698 output tokens, $0.11.
+
+**Decision / learning:** Derive the review verdict in code from named blocking criteria instead of trusting a single boolean; run the host worker with local tracing so every live run records its tokens and cost; and give a paid LLM step that cannot succeed on a repeat a single attempt with enough output room, because retrying a truncated answer only repeats the cost.
+
+**Follow-up (pending, not yet validated):**
+1. Live validation of the v2 prompts: whether the real model returns every criterion and avoids or flags added place names (the Kamchatka case) is still unconfirmed; the mock E2E and unit tests prove only the plumbing and the verdict logic.
+2. Full ElevenLabs path (Run B: narration, terrain, render, ready_for_approval) on a different event, for example us6000ucvm, needs a separate go-ahead.
+3. Run A's exact Anthropic cost is still unrecorded; it can be read from the Anthropic Console usage for the requests between 23:15 and 23:16 UTC on 2026-11-29.
+
+**Related entries:** "2026-11-28 — Breaking news: Los Angeles M5.0 near Manhattan Beach, aftershock angle (Anthropic key failure, package-revision fallback)"
+
+**Sources:** `docs/evidence/2026-11-28-mock-e2e`, `docs/evidence/2026-11-28-output-0.18-migration`, `docs/evidence/2026-11-29-live-e2e-run-a`, `docs/evidence/2026-11-30-journal-update-runs` (local evidence, not in Git)
+
+---
+
 ## Open questions and measurements
 
 - What measurable effect, if any, does `fast-beats` have on viewer retention versus natural pacing?

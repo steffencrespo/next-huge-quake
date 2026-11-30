@@ -1,0 +1,9 @@
+{
+  "evidenceDirs": [
+    "docs/evidence/2026-11-28-output-0.18-migration",
+    "docs/evidence/2026-11-28-mock-e2e",
+    "docs/evidence/2026-11-29-live-e2e-run-a"
+  ],
+  "date": "2026-11-29",
+  "titleHint": "Pipeline repair: Output.ai 0.18.1, playlist reconcile, mock E2E and live Run A"
+}

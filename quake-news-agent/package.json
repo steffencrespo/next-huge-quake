@@ -18,7 +18,8 @@
     "output:worker:host": "unset ANTHROPIC_BASE_URL; set -a; [ -f .env ] && . ./.env; set +a; OUTPUT_CATALOG_ID=${OUTPUT_CATALOG_ID:-main} TEMPORAL_ADDRESS=localhost:7233 TEMPORAL_MAX_CONCURRENT_ACTIVITY_TASK_EXECUTIONS=1 OUTPUT_TRACE_LOCAL_ON=true OUTPUT_TRACE_HTTP_VERBOSE=false npm run output:worker",
     "output:worker:watch": "npx nodemon --watch src --ext ts,js,json,prompt,md --ignore 'dist/**' --ignore '**/*.spec.*' --ignore '**/*.test.*' --exec 'npm run output:worker'",
     "output:dev": "output dev",
-    "e2e:mock": "npm run output:worker:build && node dist/e2e/run.js"
+    "e2e:mock": "npm run output:worker:build && node dist/e2e/run.js",
+    "journal:apply": "tsc -p ./ && node dist/journal/apply.js"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.111",
